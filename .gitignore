@@ -1,0 +1,6 @@
+*.dem*
+.env*
+__pycache__/
+.venv/
+public/
+*.pkl

@@ -1,0 +1,43 @@
+{
+  "name": "TEAM 01",
+  "players": [
+    {
+      "name": "crowich",
+      "id": "76561198882360327",
+      "role": "AWP",
+      "avatar": ""
+    },
+    {
+      "name": "TOMUZS",
+      "id": "76561198042442035",
+      "role": "RIFLE",
+      "avatar": ""
+    },
+    {
+      "name": "dreww_",
+      "id": "76561199833864850",
+      "role": "ENTRY",
+      "avatar": ""
+    },
+    {
+      "name": "Xiao",
+      "id": "76561199860862876",
+      "role": "FLEX",
+      "avatar": ""
+    },
+    {
+      "name": "",
+      "id": "",
+      "role": "FLEX",
+      "avatar": ""
+    },
+    {
+      "name": "",
+      "id": "",
+      "role": "SUB",
+      "avatar": ""
+    }
+  ],
+  "tactics": [],
+  "benchmarks": []
+}
