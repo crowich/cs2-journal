@@ -17,6 +17,14 @@ for(const dir of ['docs',...process.argv.slice(2)]){
     openMatch(0,0);heat=true;paint(0)
   }
  }
+ const sampleScore=rating(P[0].id).score
+ db.opponents={}
+ if(sampleScore!==rating(P[0].id).score)throw Error('External data affected rating')
+ const game=(id,k)=>({session:'2026-12-20',players:[id],rounds:[{stats:{[id]:{n:1,k}}}]})
+ const twenty=Array.from({length:20},()=>game('a',1))
+ const mix=[game('b',0),...twenty,game('a',0)]
+ if(rating('a',undefined,mix).count!==20 || rating('a',undefined,mix).attributes[0]!==85 || rating('b',undefined,mix).count!==1 || rating('z',undefined,mix).score!=='—')throw Error('Rolling window')
+ if(rating('a',undefined,[game('a',0),...twenty]).attributes[0]!==83)throw Error('New match ignored')
  console.log(db.matches.length,'matches OK')
  `)
 }

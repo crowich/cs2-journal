@@ -17,8 +17,8 @@ ids=[p['id'] for p in db['players'] if p['id']]
 check(ids and len(ids)==len(set(ids)) and all(re.fullmatch(r'\d{17}',s) for s in ids),'Roster IDs')
 for p in db['players']:
     if p['avatar']:url(p['avatar'])
-for b in db['benchmarks']:
-    url(b['url']);float(b['adr'])
+for b in db.get('opponents',{}).values():
+    check(b['match'].isdigit() and len(b['adr']) in (1,2,3,4,5) and all(type(v) in (float,int) and v>=0 for v in b['adr']),'Opponent data')
 db['matches']=[]
 seen=set()
 for path in sorted(a.data.glob('*.json')):
@@ -37,7 +37,7 @@ for path in sorted(a.data.glob('*.json')):
         check(n['player'] in m['players'] and 1<=n['round']<=len(m['rounds']) and n['ru'] and n['en'],'Incomplete review')
     for source in m['sources']:url(source['url'])
     db['matches'].append(m)
-db['matches'].sort(key=lambda m:(m['session'],m['id']),reverse=True)
+db['matches'].sort(key=lambda m:(m['session'],m.get('order',0),m['id']),reverse=True)
 data=json.dumps(db,ensure_ascii=False,separators=(',',':'),allow_nan=False).replace('<',r'\u003c')
 page=Path('site/template.html').read_text('utf8').replace('__JS__',Path('site/app.js').read_text('utf8')).replace('__DATA__',data)
 a.out.mkdir(exist_ok=True,parents=True)
