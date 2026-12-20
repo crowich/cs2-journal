@@ -78,7 +78,7 @@ for i,row in ends.iterrows():
     for x in sub('bomb_planted'):
         rd['plant']=True
         log(x,'C4',tag(x.user_steamid))
-    dead=set();kills=[];last={};hp=collections.defaultdict(lambda:100)
+    dead=set();kills=[];last={};clutch=set();hp=collections.defaultdict(lambda:100)
     for x in sub('player_death'):
         s,v=tag(x.attacker_steamid),tag(x.user_steamid)
         alive=[k for k in parties if k not in dead]
@@ -93,6 +93,12 @@ for i,row in ends.iterrows():
             if len(near) and xy:
                 stats[v]['near']+=round(min(math.hypot(y.X-xy[0],y.Y-xy[1]) for y in near.itertuples()))
                 stats[v]['sample']+=1
+        live=[k for k in parties if k not in dead]
+        own=[k for k in live if parties[k]==side]
+        if len(own)==1 and len(live)>1 and own[0] in stats and not clutch:
+            clutch.add(own[0])
+            z=stats[own[0]]
+            z['clutch']=1;z['clutchwin']=int(rd['win']);z['opp']=len(live)-1
         if s not in parties or v not in parties or parties[s]==parties[v]:continue
         if not kills and v in stats:stats[v]['fd']+=1
         if s in stats:
@@ -108,6 +114,8 @@ for i,row in ends.iterrows():
         assist=tag(x.assister_steamid)
         if assist in stats:stats[assist]['a']+=1
         kills.append((x.tick,s,v))
+    shots={}
+    hits={(tag(x.attacker_steamid),x.tick,x.weapon) for x in sub('player_hurt') if x.attacker_team_num!=x.user_team_num}
     for x in sub('weapon_fire'):
         s=tag(x.user_steamid);gun=x.weapon.removeprefix('weapon_')
         if gun in utils:log(x,'G',s,'',gun)
@@ -115,6 +123,10 @@ for i,row in ends.iterrows():
         z=stats[s]
         if gun in utils:z['util/'+gun]+=1
         elif 'knife' not in gun:
+            if s not in shots or x.tick-shots[s][0]>32 or shots[s][1]!=gun:
+                z['burst']+=1
+                z['firsthit']+=int((s,x.tick,gun) in hits or (s,x.tick+1,gun) in hits)
+            shots[s]=(x.tick,gun)
             z['shots']+=1;z['shot/'+gun]+=1
             if math.hypot(x.user_velocity_X,x.user_velocity_Y)>80:z['moving']+=1
     for x in sub('player_hurt'):
