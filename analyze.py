@@ -54,6 +54,11 @@ labels={s:(s if s in ids else 'P'+str(i+1)) for i,s in enumerate(sorted(set(pos.
 def tag(s):return labels.get(str(s),'?')
 res=dict(id=mid,hash=digest,session=a.session,mode=a.mode,map=p.parse_header()['map_name'],rounds=[],players=known,notes=[],sources=[])
 utils={'hegrenade','incgrenade','molotov','smokegrenade','flashbang','decoy'}
+res['ranks']={}
+if 'rank_update' in p.list_game_events():
+    for x in event('rank_update').itertuples():
+        if str(x.user_steamid) in known:
+            res['ranks'][str(x.user_steamid)]={'before':int(x.rank_old),'after':int(x.rank_new)}
 for i,row in ends.iterrows():
     t=int(starts.tick[i]);end=int(row.tick)
     def sub(e):
