@@ -6,6 +6,7 @@ import pandas as pd
 
 cli=argparse.ArgumentParser()
 cli.add_argument('demo',type=Path)
+cli.add_argument('--order',type=int,help='Chronological position within session')
 cli.add_argument('--mode',choices=['MM','Premier','FACEIT','Wingman'],required=True)
 cli.add_argument('--session',required=True,help='YYYY-MM-DD or YYYY-MM-DD-02')
 cli.add_argument('--id',help='Stable match ID, e.g. FACEIT UUID')
@@ -54,6 +55,7 @@ labels={s:(s if s in ids else 'P'+str(i+1)) for i,s in enumerate(sorted(set(pos.
 def tag(s):return labels.get(str(s),'?')
 res=dict(id=mid,hash=digest,session=a.session,mode=a.mode,map=p.parse_header()['map_name'],rounds=[],players=known,notes=[],sources=[])
 utils={'hegrenade','incgrenade','molotov','smokegrenade','flashbang','decoy'}
+if a.order is not None:res['order']=a.order
 res['ranks']={}
 if 'rank_update' in p.list_game_events():
     for x in event('rank_update').itertuples():
