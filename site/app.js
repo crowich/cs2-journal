@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s),P=db.players.filter(p=>p.id),T=(a,b)=>en?b:a,e=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),name=id=>e(P.find(p=>p.id===id)?.name||id),colors=['#bc9aff','#66e8cd','#94abff','#ffc787','#ee9fff','#8ebad7']
 let en=false,page=0,id=P[0].id,mode='',group='',map='',mi=0,ri=0,clock,ms=[],D=[],period=0
 const tab=()=>T(['Обзор','Игроки','Матчи','Аналитика','Тренер','Тактики'],['Overview','Players','Matches','Analysis','Coach','Playbook'])
-const btn=(a,b,c='')=>'<button class="'+c+'" onclick="'+a+'">'+b+'</button>',go=n=>{page=n;draw();scrollTo(0,0)},profile=i=>{id=db.players[i].id;go(1)},opt=(items,v,action)=>'<select onchange="'+action+'">'+items.map(([a,b])=>'<option value="'+e(a)+'" '+(String(a)===String(v)?'selected':'')+'>'+e(b)+'</option>').join('')+'</select>'
+const btn=(a,b,c='')=>'<button class="'+c+'" onclick="'+e(a)+'">'+b+'</button>',go=n=>{page=n;draw();scrollTo(0,0)},profile=i=>{id=db.players[i].id;go(1)},opt=(items,v,action)=>'<select onchange="'+action+'">'+items.map(([a,b])=>'<option value="'+e(a)+'" '+(String(a)===String(v)?'selected':'')+'>'+e(b)+'</option>').join('')+'</select>'
 const title=x=>'<h2>'+x+'</h2>',box=x=>'<div class="panel">'+x+'</div>',tiles=xs=>'<div class="tiles">'+xs.map(([a,b])=>'<div class="tile"><p>'+a+'</p><b>'+b+'</b></div>').join('')+'</div>',table=(h,rs)=>box('<table><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+rs.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</table>'),empty=()=>box('<h3>'+T('Пока нет матчей','No matches yet')+'</h3><p>'+T('Измените фильтры или добавьте демку через агента.','Change filters or add a demo through your agent.')+'</p>'+guide()),guide=()=>'<a href="https://github.com/crowich/cs2-journal#readme">'+T('Как добавить матч ↗','How to add matches ↗')+'</a>'
 const sum=(list,s)=>{let x={};for(let m of list)for(let r of m.rounds)for(let [k,v] of Object.entries(r.stats[s]||{}))x[k]=(x[k]||0)+v;return new Proxy(x,{get:(o,k)=>k==='periodScore'?rating(s,'9999',list,Infinity).score:o[k]||0})}
 const round=Math.round,ov=x=>x.periodScore,kd=x=>x.d?(x.k/x.d).toFixed(2):x.k?'∞':'—',pct=(a,b)=>b?round(a/b*100)+'%':'—',adr=x=>x.n?(x.damage/x.n).toFixed(1):'—'
@@ -75,7 +75,7 @@ function card(p,i){
 function switches(){
  return '<div class="switches">'+P.map(p=>btn("id='"+p.id+"';draw()",avatar(p)+e(p.name),'row '+(id===p.id?'on':''))).join('')+'<a href="https://steamcommunity.com/profiles/'+id+'" target="_blank" rel="noreferrer">Steam ↗</a></div>'
 }
-function resetFilters(){mode=map=group='';period=mi=ri=0;draw()}
+function resetFilters(){heightMode=0;mode=map=group='';period=mi=ri=0;draw()}
 function heading(label){
  return '<div class="heading"><div><span class="tag">'+e(db.name)+'　/　CS2</span><h1>'+label+'</h1></div>'+(page===5?'':filters())+'</div>'
 }
@@ -141,7 +141,7 @@ function breakdown(roll){
 function help(){
  return '<details><summary>'+T('Как читать показатели','Reading the numbers')+'</summary><p>'+T('Берём последние 20 демок, где игрок и хотя бы один другой участник сыграли минимум половину раундов каждый. Сравниваем показатели за раунд с каждым таким участником обеих команд. За лучший результат — 1, равенство — ½, худший — 0. Среднее умножаем на 100. Вес игры — раунды игрока. OVR поровну учитывает ADR, баланс убийств и смертей, ассисты. Остальные три параметра справочные. Округляем только в конце, максимум 99. Форма от 0 до 100 — среднее баллов последних пяти зачётных игр с весами от 5 до 1, начиная с новой. Если игр меньше, веса идут от числа игр до 1. P75 — балл на позиции ⌈0,75 × число игр⌉ по возрастанию, от четырёх игр. Это наблюдение, без прогноза роста. Сила лобби и роль не нормируются. CSStats на баллы не влияет.','Last 20 eligible demos. Compare per-round stats against each other eligible participant on both teams. Each must play at least half the rounds. At least one peer required. Higher earns 1, equal ½, lower 0. Average × 100, weighted across games by rounds played. OVR averages ADR, kill minus death rate and assists equally. Other metrics are descriptive. Round only at the end, capped at 99. Form (0–100) averages the last five eligible match scores with weights from 5 to 1, newest first. For fewer games weights run from the game count to 1. P75 is observed score at ascending rank ⌈0.75 × games⌉ from four games onward. No role, lobby strength or CSStats adjustment.')+'</p><p>'+T('KAST учитывает размен за 5 секунд. Перевод — два попадания по разным игрокам за 2 секунды, угол измеряется по горизонтали. Первая пуля — попадание в тот же или следующий тик после паузы более 0,5 с. Время реакции и видимость из этого не следуют.','KAST uses a 5s trade window. Switches are consecutive hits on different players within 2s, measured horizontally. First-shot proxy uses hits within one tick after a pause over 0.5s. It does not measure reaction or visibility.')+'</p></details>'
 }
-function openMatch(j,k){mi=j;ri=k;go(2)}
+function openMatch(j,k){if(mi!==j)heightMode=0;mi=j;ri=k;go(2)}
 function matches(){
  if(!ms.length)return empty()
  let m=ms[mi],r=m.rounds[ri]
@@ -158,14 +158,136 @@ function lineup(r){
  return [3,2].map(n=>'<section style="--side:'+teamColor(n)+'"><div class="row between"><b>'+(n===3?'CT':'T')+'</b><small id="live'+n+'"></small></div>'+ids.map((s,i)=>r.teams[s]!==n?'':btn('trackPlayer('+i+')','<span class="num">'+(i+1)+'</span><span class="info"><strong>'+name(s)+'</strong><small id="gun'+i+'"></small><span class="health"><i id="hp'+i+'"></i></span></span><b id="val'+i+'"></b>','unit unit'+i)).join('')+'</section>').join('')
 }
 function replay(m,r){
+ if(heightMode>bands(m.map).length+1)heightMode=0
  return '<div class="arena"><div class="scoreline"><b style="color:'+teamColor(3)+'">CT　<span id="ctScore"></span></b><div><small>'+e(mapName(m.map))+' · R'+(ri+1)+'</small><strong id="time"></strong></div><b style="color:'+teamColor(2)+'"><span id="tScore"></span>　T</b></div>'+
- '<div class="pitch"><div class="lineup">'+lineup(r)+'</div><div class="center"><div class="screen"><canvas width="1120" height="1000"></canvas><span id="status"></span></div>'+
+ '<div class="pitch"><div class="lineup">'+lineup(r)+'</div><div class="center">'+mapTools(m)+'<div class="screen"><canvas width="1120" height="1000"></canvas><span id="status"></span></div>'+
  '<div class="playbar"><div class="rail"><input aria-label="'+T('Время раунда','Round time')+'" type="range" min="0" max="'+duration(r)+'" value="0" oninput="seek(+this.value)">'+r.log.map(([t,k])=>k==='K'||k==='C4'?'<i style="left:'+100*t/duration(r)+'%;background:'+(k==='K'?'#ff8b89':'#ffde68')+'"></i>':'').join('')+'</div>'+
  '<div class="row between"><div class="row">'+btn('seek(nowTick-320)','−5s')+'<button id="toggle" onclick="play()">▶</button>'+btn('seek(nowTick+320)','+5s')+'</div>'+
  opt([.25,.5,1,2,4,8].map(v=>[v,v+'×']),speed,'speed=+this.value')+'<small id="elapsed"></small></div></div></div>'+
  '<div class="timeline"><h3>'+T('События','Events')+'</h3><div id="feed">'+r.log.map((a,i)=>'<button class="event'+i+'" onclick="seek('+a[0]+')"><small>'+fmt(a[0])+'</small> '+eventName(a)+(a[4]?'<span>'+e(a[4])+'</span>':'')+'</button>').join('')+'</div></div></div>'+
- '<div class="tools row">'+btn('showNames=!showNames;this.classList.toggle("on");paint(nowTick)',T('Ники','Names'),showNames?'on':'')+'<button id="heat" onclick="toggleHeat()">'+T('Карта смертей','Deaths')+'</button>'+btn('continuous=!continuous;this.classList.toggle("on")',T('Автопереход','Auto-next'),continuous?'on':'')+btn('wideView()',T('Развернуть ⛶','Expand ⛶'))+'<small>'+T('Пробел — пауза · ← → пять секунд','Space to pause · ← → five seconds')+'</small></div></div>'+
- '<p class="caption">'+T('Схема по маршрутам из демок. Стены и этажи не показаны. Позиции между замерами раз в 0,5 с сглажены. Радиусы эффектов условные. Выбери игрока для подсветки.','Route-based diagram without walls or floors. Positions interpolated between 0.5 s samples. Effect radii are illustrative. Select a player to highlight them.')+'</p>'
+ '<div class="tools row">'+btn('showNames=!showNames;this.classList.toggle("on");paint(nowTick)',T('Ники','Names'),showNames?'on':'')+'<button id="heat" onclick="toggleHeat()">'+T('Карта смертей','Deaths')+'</button>'+btn('continuous=!continuous;this.classList.toggle("on")',T('Автопереход','Auto-next'),continuous?'on':'')+btn('wideView()',T('Развернуть ⛶','Expand ⛶'))+'<small>'+T('Пробел — пауза · ← → пять секунд','Space to pause · ← → five seconds')+'</small></div></div>'+radarForm(m)+
+ '<p class="caption">'+T('Схема по маршрутам, без точных стен. Высота выделяет диапазон Z, остальные игроки приглушены. Позиции подписаны по данным демок. Позиции между замерами раз в 0,5 с сглажены. Радиусы эффектов условные. Выбери игрока для подсветки.','Route-based diagram without exact walls. Height bands dim players outside the selected Z range. Labels use demo locations. Positions interpolated between 0.5 s samples. Effect radii are illustrative. Select a player to highlight them.')+'</p>'
+}
+let heightMode=0,placesOn=true
+const ranges={de_anubis:[-75],cs_office:[-240],de_mirage:[-222,-110],de_dust2:[-50,73],de_cbble:[-59,78],de_ancient:[-45,112]}
+function bands(key){return ranges[key]||[0]}
+function altitude(key,z){
+ return 1+bands(key).filter(h=>z>=h).length
+}
+const localPlans=new Map()
+const planKey=(key,band)=>key+':'+band
+function radarForm(m){
+ const plan=localPlans.get(planKey(m.map,heightMode))
+ return '<details class="radarForm"><summary>'+T('Своя схема карты','Custom map')+' · '+e(mapName(m.map))+'</summary><p>'+T('Выбери высоту над картой, затем загрузи квадратную схему без поворота. Укажи X и Y верхнего левого угла и масштаб для ширины 1024 px. Файл виден только в этой вкладке до перезагрузки.','Select a height, then load a square north-up map. Enter its top-left X and Y and scale at 1024 px. The file stays in this tab until reload.')+'</p><form class="row" onsubmit="loadPlan(event)"><input aria-label="PNG, JPEG, WebP" type="file" accept="image/png,image/jpeg,image/webp" required>'+['pos_x','pos_y','scale'].map((k,i)=>'<label>'+k+' <input type="number" step="any" name="'+k+'" value="'+(plan?.values[i]??'')+'" required></label>').join('')+'<button>'+T('Применить','Apply')+'</button><button type="button" onclick="removePlan()">'+T('Убрать','Remove')+'</button><output></output></form></details>'
+}
+function removePlan(){
+ localPlans.delete(planKey(ms[mi].map,heightMode))
+ redrawMap()
+}
+async function loadPlan(ev){
+ ev.preventDefault()
+ const form=ev.target,output=form.querySelector('output'),key=planKey(ms[mi].map,heightMode)
+ const values=['pos_x','pos_y','scale'].map(k=>Number(form.elements[k].value))
+ const file=form.querySelector('input[type=file]').files[0]
+ try{
+  if(!file||file.size>16000000||!['image/png','image/jpeg','image/webp'].includes(file.type)||!values.every(Number.isFinite)||values[2]<=0)throw Error()
+  const image=await createImageBitmap(file)
+  if(image.width!==image.height||image.width>8192)throw Error()
+  if(!form.isConnected||key!==planKey(ms[mi].map,heightMode))return
+  localPlans.set(key,{image,values})
+  redrawMap()
+  output.textContent=T('Схема подключена','Map loaded')
+ }catch{output.textContent=T('Проверь масштаб и квадратное изображение до 16 МБ и 8192 px.','Check scale and square image up to 16 MB and 8192 px.')}
+}
+function changeLevel(value){heightMode=value;redrawMap();$('.radarForm').outerHTML=radarForm(ms[mi])}
+function mapTools(m){
+ const options=bands(m.map).length===1?T(['Все высоты','Низ','Верх'],['All heights','Low','High']):T(['Все высоты','Низ','Середина','Верх'],['All heights','Low','Middle','High'])
+ return '<div class="row maptools">'+opt(options.map((v,i)=>[i,v]),heightMode,'changeLevel(+this.value)')+btn('placesOn=!placesOn;this.classList.toggle("on");redrawMap()',T('Позиции','Callouts'),placesOn?'on':'')+'<span id="levelHint"></span></div>'
+}
+function redrawMap(){board=null;paint(nowTick)}
+const zones={
+ BombsiteA:'A',BombsiteB:'B',Middle:'Мид',Bridge:'Мост',Canal:'Вода',CTSpawn:'CT',TSpawn:'T',
+ Connector:'Коннектор',Underpass:'Подземка',LongA:'Лонг',Catwalk:'Шорт',UpperTunnel:'Тёмка',MidDoors:'Двери',
+ PalaceInterior:'Палас',Apartments:'Апарты',Jungle:'Джангл',Shop:'Маркет',SnipersNest:'Окно',
+ Main:'Мейн',Ruins:'Руины',Ramp:'Рампа',Tunnel:'Туннель',Water:'Вода',BackWay:'Обход',
+ Garage:'Гараж',ConferenceRoom:'Переговорная',Kitchen:'Кухня',MainHall:'Холл',Office:'Офис',FrontCourtyard:'Двор',
+ Drop:'Дроп',BMain:'B мейн',BPlatform:'Платформа',Courtyard:'Двор',Tower:'Башня',Crypt:'Склеп'
+}
+function callouts(c,groups,X,Y){
+ const labels=[]
+ for(const key of Object.keys(zones)){
+  const list=groups.get(key)
+  if(!list?.length)continue
+  const site=key.startsWith('Bombsite')
+  if(!site&&list.length<32)continue
+  const text=site?zones[key]:T(zones[key],key.replace(/([a-z])([A-Z])/g,'$1 $2'))
+  const a=list.reduce((s,p)=>s+p[1],0)/list.length,b=list.reduce((s,p)=>s+p[2],0)/list.length
+  const dist=p=>(p[1]-a)**2+(p[2]-b)**2
+  const pos=list.reduce((best,p)=>dist(p)<dist(best)?p:best)
+  const w=site?56:text.length*13+26,x=Math.max(w/2+6,Math.min(1114-w/2,X(pos[1]))),y=Y(pos[2])
+  if(!site&&labels.some(([u,v,width])=>Math.abs(u-x)<(width+w)/2+22&&Math.abs(v-y)<68))continue
+  labels.push([x,y,w])
+  c.save();c.translate(x,y)
+  c.textAlign='center';c.textBaseline='middle'
+  c.fillStyle=site?'#352819c9':'#101520aa'
+  c.beginPath();c.roundRect(-w/2,site?-27:-16,w,site?54:32,site?10:7);c.fill()
+  if(site){c.lineWidth=3;c.strokeStyle='#ffce79';c.stroke()}
+  c.fillStyle=site?'#ffcd70':'#f1f1f2de';c.font=site?'bold 38px Arial':'600 20px Segoe UI, sans-serif'
+  c.fillText(text,0,1,w-8);c.restore()
+ }
+ return labels
+}
+function terrain(c,m,points,X,Y,plan,scale){
+ const palette={de_anubis:['#90785b','#c4a26b','#386276'],de_ancient:['#556551','#a4a781','#375a67'],de_mirage:['#977057','#e0b381','#776053'],de_dust2:['#90755e','#d7b283','#76604d'],cs_office:['#526478','#9cb1bf','#40546b'],de_cbble:['#626573','#a3acb7','#50535f']}[m.map]||['#4d5870','#9aa8be','#384359']
+ const groups=new Map(),cells=new Map(),size=10
+ for(const p of points){
+  const [,x,y,,,,z,place]=p
+  if(heightMode&&altitude(m.map,z)!==heightMode)continue
+  if(!groups.has(place))groups.set(place,[])
+  groups.get(place).push(p)
+  const a=Math.floor(X(x)/size),b=Math.floor(Y(y)/size)
+  const mat=place==='Water'||place==='Canal'?2:0
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)cells.set((a+i)*1000+b+j,mat)
+ }
+ if(plan){
+  const [x,y,unit]=plan.values,span=unit*1024*scale
+  c.drawImage(plan.image,X(x),Y(y),span,span)
+  return placesOn?callouts(c,groups,X,Y):[]
+ }
+ let seed=42
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+ for(const [w,color,dy] of [[6,'#04080f',7],[4,palette[1],0],[2,'#242630',0],[0,palette[0],0]]){
+  c.fillStyle=color
+  for(const z of cells.keys())c.fillRect(Math.floor(z/1000)*size-w,z%1000*size-w+dy,size+w*2,size+w*2)
+ }
+ c.save();c.beginPath()
+ for(const z of cells.keys()){
+  if(cells.has(z-1000))continue
+  let width=1
+  while(cells.has(z+width*1000))width++
+  c.rect(Math.floor(z/1000)*size,z%1000*size,size*width,size)
+ }
+ c.clip()
+ const tile=m.map==='cs_office'?32:m.map==='de_cbble'?20:26
+ for(let y=0;y<1000;y+=tile){
+  const width=tile*(m.map==='cs_office'?1:1.55)
+  for(let x=-width*rand();x<1120;x+=width){
+   c.fillStyle=rand()<.48?'#17162125':'#ffedc913';c.fillRect(x,y,width,tile)
+   c.strokeStyle='#15141e30';c.strokeRect(x,y,width,tile)
+   c.fillStyle='#fffbec18';c.fillRect(x,y+1,width,1)
+  }
+ }
+ for(const [z,mat] of cells){
+  const x=Math.floor(z/1000)*size,y=z%1000*size
+  if(mat){c.fillStyle=palette[mat];c.fillRect(x,y,size,size);c.fillStyle='#94eaff44';c.fillRect(x,y+rand()*size,rand()*12,1)}
+  if(!cells.has(z-1)||!cells.has(z-1000)){c.fillStyle='#0a081644';c.fillRect(x,y,size+4,size+5)}
+  for(let j=0;j<7;j++){
+   c.fillStyle=rand()<.45?'#130f222b':'#f3d9b21c'
+   c.fillRect(x+size*rand(),y+size*rand(),2,2)
+  }
+ }
+ c.fillStyle='#09101f29';c.fillRect(0,0,1120,1000);c.restore()
+ return placesOn?callouts(c,groups,X,Y):[]
 }
 function buildBoard(m){
  const points=db.matches.filter(a=>a.map===m.map).flatMap(a=>a.rounds.flatMap(r=>r.frames.flatMap(f=>f[1])))
@@ -178,30 +300,17 @@ function buildBoard(m){
  c.fillStyle='#192130'
  for(let x=0;x<1120;x+=40)c.fillRect(x,0,1,1000)
  for(let y=0;y<1000;y+=40)c.fillRect(0,y,1120,1)
- const cells=new Set(),size=16
- for(const [,x,y] of points){
-  const px=Math.floor(X(x)/size),py=Math.floor(Y(y)/size)
-  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)cells.add((px+i)*1000+py+j)
- }
- for(const [w,color] of [[6,'#090d17'],[3,'#59637a'],[0,'#2b3549']]){
-  c.fillStyle=color
-  for(const z of cells)c.fillRect(Math.floor(z/1000)*size-w,z%1000*size-w,size+2*w,size+2*w)
- }
- c.fillStyle='#b6ceff08'
- for(const z of cells){
-  const px=Math.floor(z/1000)*size,py=z%1000*size
-  if(px%64===0)c.fillRect(px,py,1,size)
-  if(py%64===0)c.fillRect(px,py,size,1)
- }
- return {layer,X,Y}
+ const plan=localPlans.get(planKey(m.map,heightMode))||localPlans.get(planKey(m.map,0))
+ const labels=terrain(c,m,points,X,Y,plan,k)
+ return {layer,X,Y,labels}
 }
 function snapshot(r,t){
  const j=Math.max(0,r.frames.findLastIndex(f=>f[0]<=t)),[a,old]=r.frames[j],[b,next]=r.frames[j+1]||r.frames[j]
  const f=b===a?0:(t-a)/(b-a),out=new Map()
- for(const [s,x,y,angle,hp,gun] of old){
+ for(const [s,x,y,angle,hp,gun,z,place] of old){
   const target=next.find(p=>p[0]===s)
   const move=target&&Math.hypot(target[1]-x,target[2]-y)<300?f:0
-  out.set(s,move?[x+(target[1]-x)*move,y+(target[2]-y)*move,angle+((target[3]-angle+540)%360-180)*move,hp,gun]:[x,y,angle,hp,gun])
+  out.set(s,move?[x+(target[1]-x)*move,y+(target[2]-y)*move,angle+((target[3]-angle+540)%360-180)*move,hp,gun,z,place]:[x,y,angle,hp,gun,z,place])
  }
  for(const [tick,kind,,v] of r.log)if(tick<=t&&kind==='K')out.delete(v)
  return out
@@ -218,6 +327,9 @@ function paint(t){
  if(!board)board=buildBoard(m)
  const {X,Y,layer}=board,ids=members(r),alive=snapshot(r,t)
  c.drawImage(layer,0,0)
+ const inBand=z=>!heightMode||altitude(m.map,z)===heightMode
+ const location=alive.get(selected)?.[6]
+ put('#levelHint',location?T(zones[location]||location,location):'')
  const circle=(x,y,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,7);c.fill()}
  const label=(x,y,text,color='#fff',size=21)=>{
   c.font='700 '+size+'px Segoe UI, sans-serif';c.textAlign='center';c.textBaseline='middle'
@@ -269,12 +381,17 @@ function paint(t){
    if(t-at>320)continue
    if(at>t)break
    const pt=rows.find(p=>p[0]===selected)
-   if(pt)c.lineTo(X(pt[1]),Y(pt[2]))
+   if(pt&&inBand(pt[6]))c.lineTo(X(pt[1]),Y(pt[2]))
   }
   c.strokeStyle='#e6d5ff';c.lineWidth=4;c.stroke()
  }
  const dots=[]
- for(const [s,[x,y,a]] of alive){
+ for(const [s,[x,y,a,,,z]] of alive){
+  if(!inBand(z)){
+   circle(X(x),Y(y),12,teamColor(r.teams[s])+'77')
+   label(X(x),Y(y),altitude(m.map,z)>heightMode?'↑':'↓','#fff',18)
+   continue
+  }
   const color=teamColor(r.teams[s]),angle=-a*Math.PI/180
   const px=X(x),py=Y(y)
   c.beginPath();c.moveTo(px,py);c.arc(px,py,67,angle-.43,angle+.43);c.fillStyle=color+'47';c.fill()
@@ -285,7 +402,7 @@ function paint(t){
   circle(x,y,selected===s?24:19,selected===s?'white':'#0a0c15');circle(x,y,16,color)
   c.fillStyle='#080e18';c.font='bold 20px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText(String(ids.indexOf(s)+1),x,y+1)
  }
- const labels=[]
+ const labels=board.labels.slice()
  for(const [s,x,y] of dots.reverse()){
   const p=P.find(p=>p.id===s)
   if(s!==selected&&(!showNames||!p))continue
