@@ -58,7 +58,7 @@ for(const dir of ['docs',...process.argv.slice(2)]){
  if(result.count!==20||result.score!==50||result.pot!==50||result.attributes.some(v=>v!==50)||rating('z',undefined,mix).score!=='—')throw Error('Window or ties')
  const single=game(501)
  if(rating('a',undefined,[single]).score!==67||rating('a',undefined,[single]).pot!=='—')throw Error('Damage or P75')
- if(rating('a',undefined,[single,...twenty]).attributes[0]!==53)throw Error('New match ignored')
+ if(rating('a',undefined,[single,...twenty]).attributes[0]!==52)throw Error('New match ignored')
  Object.assign(single.lobby.a,{tr:4,op:5,survive:5})
  if(rating('a',undefined,[single]).score!==67)throw Error('Extra credit')
  single.lobby.a.n=4
@@ -68,9 +68,17 @@ for(const dir of ['docs',...process.argv.slice(2)]){
  Object.assign(loss.lobby.P1,{k:1,a:1})
  loss.session='2026-12-19'
  const recent=[win,win,single,...twenty.slice(0,4),loss]
- if(form('a',undefined,recent).score!==67||form('a',undefined,recent).count!==5)throw Error('Five eligible games')
- if(form('a',undefined,[win,loss]).score!==67||form('a',loss.session,[win,loss]).score!==0)throw Error('Recency or session boundary')
+ if(form('a',undefined,recent).score!==56||form('a',undefined,recent).count!==5)throw Error('Five eligible games')
+ if(form('a',undefined,[win,loss]).score!==50||form('a',loss.session,[win,loss]).score!==0)throw Error('Recency or session boundary')
  if(form('a',undefined,[win]).score!==100||form('z',undefined,recent).score!=='—')throw Error('Form range')
+ const neutral=twenty.slice(0,8)
+ const strong=[win,...neutral],weak=[loss,...neutral]
+ if(rating('a',undefined,strong).score!==52||rating('a',undefined,weak).score!==48)throw Error('OVR symmetry')
+ if(form('a',undefined,strong).score!==56||form('a',undefined,weak).score!==44)throw Error('Form symmetry')
+ const series=Array.from({length:5},()=>({...loss,id:++seq}))
+ if(form('a',undefined,series).score!==0||rating('a',undefined,[...series,...neutral]).score>=48)throw Error('Repeated losses')
+ if(rating('a',undefined,[...twenty,loss]).score!==50||form('a',undefined,[...neutral,win]).score!==50)throw Error('Old result leaked')
+ if(rating('a',undefined,[loss,...neutral],Infinity).score!==44)throw Error('Period award changed')
  for(const p of P)console.log(p.name,overall(p.id),formText(form(p.id)),form(p.id).count)
  for(const m of db.matches)for(const sid of m.players){
   const row=comparison(m,sid)
