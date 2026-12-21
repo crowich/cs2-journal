@@ -145,25 +145,202 @@ function openMatch(j,k){mi=j;ri=k;go(2)}
 function matches(){
  if(!ms.length)return empty()
  let m=ms[mi],r=m.rounds[ri]
- return '<div class="row">'+opt(ms.map((x,i)=>[i,x.session+' · '+x.map+' · '+score(x).join(':')]),mi,'openMatch(+this.value,0)')+opt(m.rounds.map((x,i)=>[i,'R'+(i+1)+' · '+x.side+' · '+(x.win?'W':'L')]),ri,'openMatch(mi,+this.value)')+'<span class="tag">'+e(r.reason)+' · '+r.t+'</span></div><div class="rounds">'+m.rounds.map((q,j)=>btn('openMatch(mi,'+j+')',j+1,(q.win?'good':'bad')+(j===ri?' on':''))).join('')+'</div>'+table(['Player','K/D/A','ADR','KAST','AWP'],m.players.map(s=>{let x=sum([m],s);return [name(s),[x.k,x.d,x.a].join('/'),adr(x),pct(x.kast,x.n),x['gun/awp']+'/'+x['shot/awp']]}))+'<div class="grid"><article><canvas width="680" height="540"></canvas><div class="row">'+btn('play()','▶ / Ⅱ')+'<input type="range" min="0" max="'+(r.end-r.t)+'" value="0" oninput="paint(+this.value)"><b id="time"></b>'+btn('if(clock)play();heat=!heat;paint(0)',T('Зоны','Heat'))+'</div><p>'+T('Схема XY без стен, 2 кадра/с. Мята — CT, оранжевый — T. Линия показывает направление взгляда. Зоны — места смертей за матч.','XY plot without walls, 2 fps. Mint CT, orange T. Lines show aim. Heat shows deaths for the match.')+'</p></article><article><h3>'+T('Эпизоды','Events')+'</h3><div id="feed">'+r.log.map(([t,k,s,v,w])=>btn('heat=false;paint('+Math.max(0,t-16)+')',(t/64).toFixed(1)+'s · '+name(s)+' '+(k==='K'?'→ '+name(v):k==='G'?'◈':'C4')+' '+e(w))).join('')+'</div></article></div>'+title(T('Разбор агента','Agent review'))+m.notes.map(n=>box(btn('openMatch(mi,'+(n.round-1)+')',name(n.player)+' · R'+n.round+' ↗','link')+'<p>'+e(en?n.en:n.ru)+'</p>')).join('')+m.sources.map(a=>'<a rel="noreferrer" href="'+e(a.url)+'">'+e(a.label)+'</a> ').join('')+title(T('Все игры','All games'))+history(ms)
+ return '<div class="row">'+opt(ms.map((x,i)=>[i,x.session+' · '+x.map+' · '+score(x).join(':')]),mi,'openMatch(+this.value,0)')+opt(m.rounds.map((x,i)=>[i,'R'+(i+1)+' · '+x.side+' · '+(x.win?'W':'L')]),ri,'openMatch(mi,+this.value)')+'<span class="tag">'+e(r.reason)+' · '+r.t+'</span></div><div class="rounds">'+m.rounds.map((q,j)=>btn('openMatch(mi,'+j+')',j+1,(q.win?'good':'bad')+(j===ri?' on':''))).join('')+'</div>'+replay(m,r)+table(['Player','K/D/A','ADR','KAST','AWP'],m.players.map(s=>{let x=sum([m],s);return [name(s),[x.k,x.d,x.a].join('/'),adr(x),pct(x.kast,x.n),x['gun/awp']+'/'+x['shot/awp']]}))+title(T('Разбор агента','Agent review'))+m.notes.map(n=>box(btn('openMatch(mi,'+(n.round-1)+')',name(n.player)+' · R'+n.round+' ↗','link')+'<p>'+e(en?n.en:n.ru)+'</p>')).join('')+m.sources.map(a=>'<a rel="noreferrer" href="'+e(a.url)+'">'+e(a.label)+'</a> ').join('')+title(T('Все игры','All games'))+history(ms)
 }
-let heat=false,bounds
+let heat=false,board=null,speed=1,nowTick=0,selected='',showNames=true,lastFeed=-1,continuous=false
+const current=()=>ms[mi].rounds[ri],duration=r=>r.end-r.t
+const fmt=t=>[Math.floor(t/3840),Math.floor(t/64)%60].map(v=>String(v).padStart(2,'0')).join(':')
+const teamColor=n=>n===3?'#61dbff':'#ffb45c'
+const members=r=>Object.keys(r.teams).sort((a,b)=>r.teams[b]-r.teams[a]||a.localeCompare(b))
+const eventName=([t,k,s,v,w])=>k==='K'?name(s)+' → '+name(v):k==='G'?name(s):k==='C4'?T('Установка C4','Bomb planted'):k==='DEF'?T('C4 обезврежена','Bomb defused'):T('Взрыв C4','C4 exploded')
+function lineup(r){
+ const ids=members(r)
+ return [3,2].map(n=>'<section style="--side:'+teamColor(n)+'"><div class="row between"><b>'+(n===3?'CT':'T')+'</b><small id="live'+n+'"></small></div>'+ids.map((s,i)=>r.teams[s]!==n?'':btn('trackPlayer('+i+')','<span class="num">'+(i+1)+'</span><span class="info"><strong>'+name(s)+'</strong><small id="gun'+i+'"></small><span class="health"><i id="hp'+i+'"></i></span></span><b id="val'+i+'"></b>','unit unit'+i)).join('')+'</section>').join('')
+}
+function replay(m,r){
+ return '<div class="arena"><div class="scoreline"><b style="color:'+teamColor(3)+'">CT　<span id="ctScore"></span></b><div><small>'+e(mapName(m.map))+' · R'+(ri+1)+'</small><strong id="time"></strong></div><b style="color:'+teamColor(2)+'"><span id="tScore"></span>　T</b></div>'+
+ '<div class="pitch"><div class="lineup">'+lineup(r)+'</div><div class="center"><div class="screen"><canvas width="1120" height="1000"></canvas><span id="status"></span></div>'+
+ '<div class="playbar"><div class="rail"><input aria-label="'+T('Время раунда','Round time')+'" type="range" min="0" max="'+duration(r)+'" value="0" oninput="seek(+this.value)">'+r.log.map(([t,k])=>k==='K'||k==='C4'?'<i style="left:'+100*t/duration(r)+'%;background:'+(k==='K'?'#ff8b89':'#ffde68')+'"></i>':'').join('')+'</div>'+
+ '<div class="row between"><div class="row">'+btn('seek(nowTick-320)','−5s')+'<button id="toggle" onclick="play()">▶</button>'+btn('seek(nowTick+320)','+5s')+'</div>'+
+ opt([.25,.5,1,2,4,8].map(v=>[v,v+'×']),speed,'speed=+this.value')+'<small id="elapsed"></small></div></div></div>'+
+ '<div class="timeline"><h3>'+T('События','Events')+'</h3><div id="feed">'+r.log.map((a,i)=>'<button class="event'+i+'" onclick="seek('+a[0]+')"><small>'+fmt(a[0])+'</small> '+eventName(a)+(a[4]?'<span>'+e(a[4])+'</span>':'')+'</button>').join('')+'</div></div></div>'+
+ '<div class="tools row">'+btn('showNames=!showNames;this.classList.toggle("on");paint(nowTick)',T('Ники','Names'),showNames?'on':'')+'<button id="heat" onclick="toggleHeat()">'+T('Карта смертей','Deaths')+'</button>'+btn('continuous=!continuous;this.classList.toggle("on")',T('Автопереход','Auto-next'),continuous?'on':'')+btn('wideView()',T('Развернуть ⛶','Expand ⛶'))+'<small>'+T('Пробел — пауза · ← → пять секунд','Space to pause · ← → five seconds')+'</small></div></div>'+
+ '<p class="caption">'+T('Схема по маршрутам из демок. Стены и этажи не показаны. Позиции между замерами раз в 0,5 с сглажены. Радиусы эффектов условные. Выбери игрока для подсветки.','Route-based diagram without walls or floors. Positions interpolated between 0.5 s samples. Effect radii are illustrative. Select a player to highlight them.')+'</p>'
+}
+function buildBoard(m){
+ const points=db.matches.filter(a=>a.map===m.map).flatMap(a=>a.rounds.flatMap(r=>r.frames.flatMap(f=>f[1])))
+ const [[l,h],[b,u]]=[1,2].map(i=>points.reduce(([lo,hi],p)=>[Math.min(lo,p[i]),Math.max(hi,p[i])],[Infinity,-Infinity]))
+ const k=Math.min(980/(h-l||1),864/(u-b||1)),X=x=>560+(x-(l+h)/2)*k,Y=y=>500-(y-(b+u)/2)*k
+ const layer=document.createElement('canvas')
+ layer.width=1120;layer.height=1000
+ const c=layer.getContext('2d')
+ c.fillStyle='#0c101b';c.fillRect(0,0,1120,1000)
+ c.fillStyle='#192130'
+ for(let x=0;x<1120;x+=40)c.fillRect(x,0,1,1000)
+ for(let y=0;y<1000;y+=40)c.fillRect(0,y,1120,1)
+ const cells=new Set(),size=16
+ for(const [,x,y] of points){
+  const px=Math.floor(X(x)/size),py=Math.floor(Y(y)/size)
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)cells.add((px+i)*1000+py+j)
+ }
+ for(const [w,color] of [[6,'#090d17'],[3,'#59637a'],[0,'#2b3549']]){
+  c.fillStyle=color
+  for(const z of cells)c.fillRect(Math.floor(z/1000)*size-w,z%1000*size-w,size+2*w,size+2*w)
+ }
+ c.fillStyle='#b6ceff08'
+ for(const z of cells){
+  const px=Math.floor(z/1000)*size,py=z%1000*size
+  if(px%64===0)c.fillRect(px,py,1,size)
+  if(py%64===0)c.fillRect(px,py,size,1)
+ }
+ return {layer,X,Y}
+}
+function snapshot(r,t){
+ const j=Math.max(0,r.frames.findLastIndex(f=>f[0]<=t)),[a,old]=r.frames[j],[b,next]=r.frames[j+1]||r.frames[j]
+ const f=b===a?0:(t-a)/(b-a),out=new Map()
+ for(const [s,x,y,angle,hp,gun] of old){
+  const target=next.find(p=>p[0]===s)
+  const move=target&&Math.hypot(target[1]-x,target[2]-y)<300?f:0
+  out.set(s,move?[x+(target[1]-x)*move,y+(target[2]-y)*move,angle+((target[3]-angle+540)%360-180)*move,hp,gun]:[x,y,angle,hp,gun])
+ }
+ for(const [tick,kind,,v] of r.log)if(tick<=t&&kind==='K')out.delete(v)
+ return out
+}
 function paint(t){
- let m=ms[mi],r=m.rounds[ri],c=$('canvas').getContext('2d')
- $('input[type=range]').value=t;$('#time').textContent=(t/64).toFixed(1)+'s'
- if(!bounds){let a=m.rounds.flatMap(r=>r.frames.flatMap(f=>f[1]));bounds=[1,2].map(i=>a.reduce(([l,h],p)=>[Math.min(l,p[i]),Math.max(h,p[i])],[Infinity,-Infinity]))}
- let [[l,h],[b,u]]=bounds,k=Math.min(585/(h-l||1),460/(u-b||1)),X=x=>340+(x-(h+l)/2)*k,Y=y=>270-(y-(b+u)/2)*k
- c.clearRect(0,0,680,540);c.fillStyle='#242938';for(let i=0;i<680;i+=30){c.fillRect(i,0,1,540);c.fillRect(0,i,680,1)}
- function dot(x,y,r,color){c.fillStyle=color;c.beginPath();c.arc(X(x),Y(y),r,0,7);c.fill()}
- for(let a of m.rounds)for(let f of a.frames)for(let [,x,y] of f[1])dot(x,y,3,'#9886f41a')
- if(heat){for(let a of m.rounds)for(let [t,k,s,v,w,xy] of a.log)if(xy)dot(...xy,18,'#ff746344');return}
- c.font='15px Segoe UI'
- for(let [s,x,y,a,hp] of (r.frames.findLast(f=>f[0]<=t)||r.frames[0])[1]){
-  let color=r.teams[s]==3?'#69f1cf':'#ffb268'
-  dot(x,y,7,color);c.strokeStyle=color;c.beginPath();c.moveTo(X(x),Y(y));c.lineTo(X(x)+23*Math.cos(a*Math.PI/180),Y(y)-23*Math.sin(a*Math.PI/180));c.stroke();c.fillText(P.find(p=>p.id===s)?.name||s,X(x)-15,Y(y)-11)
+ const m=ms[mi],r=current(),c=$('canvas').getContext('2d')
+ nowTick=t=Math.max(0,Math.min(t,duration(r)))
+ const put=(key,v)=>{const a=$(key);if(a&&a.textContent!==String(v))a.textContent=v}
+ $('input[type=range]').value=t
+ put('#time',fmt(t));put('#elapsed',fmt(t)+' / '+fmt(duration(r)))
+ const won=m.rounds.slice(0,ri+Number(t===duration(r))).filter(a=>a.win).length
+ const lost=ri+Number(t===duration(r))-won
+ put('#ctScore',r.side==='CT'?won:lost);put('#tScore',r.side==='T'?won:lost)
+ if(!board)board=buildBoard(m)
+ const {X,Y,layer}=board,ids=members(r),alive=snapshot(r,t)
+ c.drawImage(layer,0,0)
+ const circle=(x,y,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,7);c.fill()}
+ const label=(x,y,text,color='#fff',size=21)=>{
+  c.font='700 '+size+'px Segoe UI, sans-serif';c.textAlign='center';c.textBaseline='middle'
+  c.lineWidth=5;c.strokeStyle='#090c15';c.strokeText(text,x,y);c.fillStyle=color;c.fillText(text,x,y)
+ }
+ ids.forEach((s,i)=>{
+  const hp=alive.get(s)?.[3]||0,gun=alive.get(s)?.[4]
+  put('#val'+i,hp||'×');put('#gun'+i,hp?gun||'—':T('Выбыл','Out'))
+  $('#hp'+i).style.width=hp+'%'
+  $('.unit'+i).className='unit unit'+i+(!hp?' dead':'')+(selected===s?' chosen':'')
+ })
+ for(const n of [2,3])put('#live'+n,ids.filter(s=>alive.has(s)&&r.teams[s]===n).length+' / '+ids.filter(s=>r.teams[s]===n).length)
+ const idx=r.log.findLastIndex(a=>a[0]<=t)
+ if(lastFeed!==idx){
+  if(lastFeed>=0)$('.event'+lastFeed).classList.remove('on')
+  lastFeed=idx
+  const el=$('.event'+idx)
+  if(el){el.classList.add('on');$('#feed').scrollTop=el.offsetTop-70}else $('#feed').scrollTop=0
+ }
+ const done=t===duration(r),planted=r.log.find(a=>a[1]==='C4'&&a[0]<=t)
+ const result=r.log.find(a=>['DEF','BOOM'].includes(a[1])&&a[0]<=t)
+ put('#status',heat?T('Смерти за матч','Match deaths'):result?eventName(result):done?T('Победа ','Winner ')+(r.win?r.side:r.side==='T'?'CT':'T'):planted?'C4 · +'+fmt(t-planted[0]):'')
+ if(heat){
+  for(const a of m.rounds)for(const [,kind,,,,xy] of a.log)if(kind==='K'&&xy){
+   circle(X(xy[0]),Y(xy[1]),34,'#fb49692b');circle(X(xy[0]),Y(xy[1]),10,'#ffb25d80')
+  }
+  return
+ }
+ for(const [start,end,kind,x,y] of r.effects||[])if(t>=start&&t<=end){
+  const px=X(x),py=Y(y),color=({fire:'#ff793d',smoke:'#bac4db',flash:'#fffacb',HE:'#ff4f63'})[kind]||'#fff'
+  const rad=kind==='smoke'?47:kind==='fire'?35:16+30*(t-start)/40
+  for(let j=1;j<=4;j++)circle(px,py,rad*j/4,color+'35')
+  label(px,py,({smoke:'SMK',fire:'FIRE',flash:'FL',HE:'HE'})[kind],color,16)
+ }
+ if(planted?.[5]&&!result){
+  const x=X(planted[5][0]),y=Y(planted[5][1])
+  circle(x,y,21+6*Math.sin(t/6),'#ff4a5599');label(x,y,'C4','#fff')
+ }
+ for(const [at,kind,s,v,,xy] of r.log)if(at<=t&&kind==='K'&&xy){
+  const x=X(xy[0]),y=Y(xy[1]),killer=alive.get(s)
+  if(killer&&t-at<31){
+   c.strokeStyle='#ffdc87';c.lineWidth=3;c.beginPath();c.moveTo(X(killer[0]),Y(killer[1]));c.lineTo(x,y);c.stroke()
+  }
+  label(x,y,'×',t-at<48?'#ff737f':'#9b9fb0',30)
+ }
+ if(selected){
+  c.beginPath()
+  for(const [at,rows] of r.frames){
+   if(t-at>320)continue
+   if(at>t)break
+   const pt=rows.find(p=>p[0]===selected)
+   if(pt)c.lineTo(X(pt[1]),Y(pt[2]))
+  }
+  c.strokeStyle='#e6d5ff';c.lineWidth=4;c.stroke()
+ }
+ const dots=[]
+ for(const [s,[x,y,a]] of alive){
+  const color=teamColor(r.teams[s]),angle=-a*Math.PI/180
+  const px=X(x),py=Y(y)
+  c.beginPath();c.moveTo(px,py);c.arc(px,py,67,angle-.43,angle+.43);c.fillStyle=color+'47';c.fill()
+  c.beginPath();c.moveTo(px,py);c.lineTo(px+39*Math.cos(angle),py+39*Math.sin(angle));c.strokeStyle=color;c.lineWidth=4;c.stroke()
+  dots.push([s,px,py,color])
+ }
+ for(const [s,x,y,color] of dots.sort(([a],[b])=>Number(a===selected)-Number(b===selected))){
+  circle(x,y,selected===s?24:19,selected===s?'white':'#0a0c15');circle(x,y,16,color)
+  c.fillStyle='#080e18';c.font='bold 20px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText(String(ids.indexOf(s)+1),x,y+1)
+ }
+ const labels=[]
+ for(const [s,x,y] of dots.reverse()){
+  const p=P.find(p=>p.id===s)
+  if(s!==selected&&(!showNames||!p))continue
+  const px=Math.max(80,Math.min(1040,x))
+  const py=[y-34,y+35,y-65,y+65].find(v=>v>12&&v<988&&!labels.some(([a,b])=>Math.abs(a-px)<110&&Math.abs(b-v)<26)&&!dots.some(([,a,b])=>Math.abs(a-px)<62&&Math.abs(b-v)<26))
+  if(py){labels.push([px,py]);label(px,py,p?.name||s)}
  }
 }
-function play(){if(clock){clearInterval(clock);clock=null;return}heat=false;let r=ms[mi].rounds[ri],t=+$('input[type=range]').value;if(t>=r.end-r.t)t=0;clock=setInterval(()=>{paint(t+=16);if(t>=r.end-r.t)play()},250)}
+function stopPlay(){
+ if(clock!=null)cancelAnimationFrame(clock)
+ clock=null
+ if($('#toggle'))$('#toggle').textContent='▶'
+}
+function trackPlayer(i){
+ const s=members(current())[i]
+ selected=selected===s?'':s
+ heat=false;$('#heat').classList.remove('on');paint(nowTick)
+}
+function toggleHeat(){
+ stopPlay();heat=!heat;$('#heat').classList.toggle('on',heat);paint(nowTick)
+}
+function seek(t){
+ stopPlay();heat=false;$('#heat').classList.remove('on');paint(t)
+}
+function play(){
+ if(clock!=null){stopPlay();return}
+ heat=false;$('#heat').classList.remove('on')
+ if(nowTick>=duration(current()))paint(0)
+ $('#toggle').textContent='Ⅱ'
+ let last=performance.now()
+ function frame(time){
+  const elapsed=Math.max(0,Math.min(200,time-last))
+  last=time
+  paint(nowTick+elapsed*.064*speed)
+  if(nowTick>=duration(current())){
+   stopPlay()
+   if(continuous&&ri+1<ms[mi].rounds.length){
+    const wide=$('.arena').classList.contains('wide')
+    ri++;draw();if(wide)wideView();play()
+   }
+  }else clock=requestAnimationFrame(frame)
+ }
+ clock=requestAnimationFrame(frame)
+}
+function wideView(){
+ const wide=$('.arena').classList.toggle('wide')
+ $('.tools button:last-of-type').textContent=wide?T('Свернуть ⛶','Collapse ⛶'):T('Развернуть ⛶','Expand ⛶')
+}
+if(typeof window!=='undefined')window.addEventListener('keydown',ev=>{
+ if(page!==2||!ms.length||ev.ctrlKey||ev.altKey||ev.metaKey)return
+ if(ev.key==='Escape'&&$('.arena').classList.contains('wide'))wideView()
+ if(ev.target.matches('select,input,textarea')||(ev.target.matches('button')&&ev.code==='Space'))return
+ if(ev.code==='Space'){ev.preventDefault();play()}
+ if(['ArrowRight','ArrowLeft'].includes(ev.key)){ev.preventDefault();seek(nowTick+(ev.key==='ArrowRight'?320:-320))}
+})
 let sortColumn=6,descending=true
 function sortPlayers(i){
  descending=sortColumn===i?!descending:true
@@ -201,7 +378,7 @@ function coach(){
 }
 function tactics(){return title(T('Книга тактик','Playbook'))+'<div class="grid">'+[...db.tactics,...[['Mirage · T','Контроль мида','Mid control','AWP держит окно. Второй номер даёт дым в коннектор. Энтри идёт под флешку с топ-мида.','AWP holds window. Second player smokes connector. Entry peeks on a top-mid flash.'],['Ancient · CT','Удержание B','Holding B','Первый контакт с рампы, отход в укрытие. Партнёр из Cave готовит флешку и размен.','Take ramp contact, fall back. Cave prepares a flash and trade.'],['Anubis · CT','Ретейк A','A retake','Назови игрока с набором и время. Закрой Main дымом. Один обезвреживает, остальные держат выходы.','Call kit and time. Smoke Main. One defuses, others cover.']]].map(a=>'<article><small class="tag">'+e(a[0])+'</small><h3>'+e(a[en?2:1])+'</h3><p>'+e(a[en?4:3])+'</p></article>').join('')+'</div>'}
 function draw(){
- clearInterval(clock);clock=null;bounds=null;heat=false
+ stopPlay();board=null;heat=false;selected="";lastFeed=-1
  document.documentElement.lang=en?'en':'ru'
  $('#lang').textContent=en?'RU':'EN'
  $('nav').innerHTML=tab().map((n,i)=>btn('go('+i+')',icon(i)+n,i===page?'on':'')).join('')

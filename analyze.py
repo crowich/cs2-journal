@@ -38,14 +38,20 @@ for old in a.out.glob('*.json'):
 p=DemoParser(str(a.demo.resolve()))
 fields=['X','Y','last_place_name','team_num','yaw','velocity_X','velocity_Y']
 def event(name):
-    return pd.DataFrame(p.parse_event(name,player=fields if name in ['player_hurt','player_death','weapon_fire','player_blind'] else []))
+    return pd.DataFrame(p.parse_event(name,player=fields if name in ['bomb_planted','player_hurt','player_death','weapon_fire','player_blind'] else []))
 starts=event('round_freeze_end')
 ends=event('round_end')
 if not len(ends) or len(starts)!=len(ends) or (starts.tick>=ends.tick).any():
     raise ValueError('Incomplete demo or restarts: inspect round boundaries')
 events={e:event(e) for e in ['player_death','player_hurt','weapon_fire','player_blind','bomb_planted']}
+effects={'smokegrenade_detonate':('smoke','smokegrenade_expired'), 'inferno_startburn':('fire','inferno_expire'),
+         'flashbang_detonate':('flash',None), 'hegrenade_detonate':('HE',None)}
+available=set(p.list_game_events())
+for key in list(effects)+['smokegrenade_expired','inferno_expire','bomb_defused','bomb_exploded']:
+    events[key]=event(key) if key in available else pd.DataFrame()
 ticks=[t for start,end in zip(starts.tick,ends.tick) for t in range(int(start),int(end)+1,32)]
-pos=p.parse_ticks(['X','Y','yaw','health','team_num'],ticks=ticks)
+pos=p.parse_ticks(['X','Y','yaw','health','team_num','active_weapon_name'],ticks=ticks)
+pos['active_weapon_name']=pos.active_weapon_name.fillna('')
 pos=pos.dropna().copy()
 pos['sid']=pos.steamid.astype(str)
 pos=pos[pos.team_num.isin([2,3])]
@@ -81,10 +87,19 @@ for i,row in ends.iterrows():
     def log(x,kind,s,target='',item='',xy=None):
         rd['log'].append([int(x.tick)-t,kind,s,target,item,xy])
     for tick,g in frames.groupby('tick'):
-        rd['frames'].append([int(tick)-t,[[tag(x.sid),round(x.X),round(x.Y),round(x.yaw),int(x.health)] for x in g.itertuples() if x.health>0]])
+        rd['frames'].append([int(tick)-t,[[tag(x.sid),round(x.X),round(x.Y),round(x.yaw),int(x.health),str(x.active_weapon_name)] for x in g.itertuples() if x.health>0]])
     for x in sub('bomb_planted'):
         rd['plant']=True
-        log(x,'C4',tag(x.user_steamid))
+        log(x,'C4',tag(x.user_steamid),xy=[round(x.user_X),round(x.user_Y)] if pd.notna(x.user_X) and pd.notna(x.user_Y) else None)
+    for key,label in [('bomb_defused','DEF'),('bomb_exploded','BOOM')]:
+        for x in sub(key):log(x,label,tag(x.user_steamid))
+    rd['effects']=[]
+    for key,(kind,expire) in effects.items():
+        stops=sub(expire) if expire else []
+        for x in sub(key):
+            if not (pd.notna(x.x) and pd.notna(x.y)):continue
+            stop=next((v.tick for v in stops if v.tick>x.tick and v.entityid==x.entityid),end if expire else x.tick+40)
+            rd['effects'].append([int(x.tick)-t,int(min(end,stop))-t,kind,round(x.x),round(x.y)])
     dead=set();kills=[];last={};clutch=set();hp=collections.defaultdict(lambda:100)
     for x in sub('player_death'):
         s,v=tag(x.attacker_steamid),tag(x.user_steamid)
