@@ -31,6 +31,11 @@ for path in sorted(a.data.glob('*.json')):
     check(m['rounds'] and m['players'] and set(m['players'])<=set(ids),'Roster mismatch')
     for r in m['rounds']:
         check(r['frames'] and r['end']>r['t'] and set(r['stats'])<=set(m['players']),'Round structure')
+        if 'teamFlashes' in r:
+            for tick,player,seconds in r['teamFlashes']:
+                check(type(tick)==int and 0<=tick<=r['end']-r['t'] and player in r['stats'] and type(seconds) in (float,int) and seconds>=2,'Flash event')
+            for player,x in r['stats'].items():
+                check(sum(ev[1]==player for ev in r['teamFlashes'])==x.get('badflash',0),'Flash totals')
         for s in r['stats'].values():
             check(s['n']==1 and all(type(v)==int and v>=0 for v in s.values()),'Stats')
     lobby=m['lobby']

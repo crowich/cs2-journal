@@ -72,8 +72,9 @@ function card(p,i){
  const f=form(p.id)
  return '<button class="card" style="--c:'+colors[i%6]+'" onclick="profile('+db.players.indexOf(p)+')"><span class="statline">'+identity(p)+'<span class="ovr">'+overall(p.id)+'<small>OVR</small></span></span><span class="statline">'+T('Форма','Form')+'<b>'+f.score+'<small> / 100</small></b></span>'+plot(f,i)+'</button>'
 }
+function pickMember(s){id=s;draw()}
 function switches(){
- return '<div class="switches">'+P.map(p=>btn("id='"+p.id+"';draw()",avatar(p)+e(p.name),'row '+(id===p.id?'on':''))).join('')+'<a href="https://steamcommunity.com/profiles/'+id+'" target="_blank" rel="noreferrer">Steam ↗</a></div>'
+ return '<div class="switches">'+P.map(p=>btn("pickMember('"+p.id+"')",avatar(p)+e(p.name),'row '+(id===p.id?'on':''))).join('')+'<a href="https://steamcommunity.com/profiles/'+id+'" target="_blank" rel="noreferrer">Steam ↗</a></div>'
 }
 function resetFilters(){heightMode=0;mode=map=group='';period=mi=ri=0;draw()}
 function heading(label){
@@ -145,7 +146,7 @@ function openMatch(j,k){if(mi!==j)heightMode=0;mi=j;ri=k;go(2)}
 function matches(){
  if(!ms.length)return empty()
  let m=ms[mi],r=m.rounds[ri]
- return '<div class="row">'+opt(ms.map((x,i)=>[i,x.session+' · '+x.map+' · '+score(x).join(':')]),mi,'openMatch(+this.value,0)')+opt(m.rounds.map((x,i)=>[i,'R'+(i+1)+' · '+x.side+' · '+(x.win?'W':'L')]),ri,'openMatch(mi,+this.value)')+'<span class="tag">'+e(r.reason)+' · '+r.t+'</span></div><div class="rounds">'+m.rounds.map((q,j)=>btn('openMatch(mi,'+j+')',j+1,(q.win?'good':'bad')+(j===ri?' on':''))).join('')+'</div>'+replay(m,r)+table(['Player','K/D/A','ADR','KAST','AWP'],m.players.map(s=>{let x=sum([m],s);return [name(s),[x.k,x.d,x.a].join('/'),adr(x),pct(x.kast,x.n),x['gun/awp']+'/'+x['shot/awp']]}))+title(T('Разбор агента','Agent review'))+m.notes.map(n=>box(btn('openMatch(mi,'+(n.round-1)+')',name(n.player)+' · R'+n.round+' ↗','link')+'<p>'+e(en?n.en:n.ru)+'</p>')).join('')+m.sources.map(a=>'<a rel="noreferrer" href="'+e(a.url)+'">'+e(a.label)+'</a> ').join('')+title(T('Все игры','All games'))+history(ms)
+ return (reviewContext?btn('returnToCoach()',T('← Вернуться к разбору','← Back to coach'),'backCoach'):'')+'<div class="row">'+opt(ms.map((x,i)=>[i,x.session+' · '+x.map+' · '+score(x).join(':')]),mi,'openMatch(+this.value,0)')+opt(m.rounds.map((x,i)=>[i,'R'+(i+1)+' · '+x.side+' · '+(x.win?'W':'L')]),ri,'openMatch(mi,+this.value)')+'<span class="tag">'+e(r.reason)+' · '+r.t+'</span></div><div class="rounds">'+m.rounds.map((q,j)=>btn('openMatch(mi,'+j+')',j+1,(q.win?'good':'bad')+(j===ri?' on':''))).join('')+'</div>'+replay(m,r)+table(['Player','K/D/A','ADR','KAST','AWP'],m.players.map(s=>{let x=sum([m],s);return [name(s),[x.k,x.d,x.a].join('/'),adr(x),pct(x.kast,x.n),x['gun/awp']+'/'+x['shot/awp']]}))+title(T('Разбор агента','Agent review'))+m.notes.map(n=>box(btn('openMatch(mi,'+(n.round-1)+')',name(n.player)+' · R'+n.round+' ↗','link')+'<p>'+e(en?n.en:n.ru)+'</p>')).join('')+m.sources.map(a=>'<a rel="noreferrer" href="'+e(a.url)+'">'+e(a.label)+'</a> ').join('')+title(T('Все игры','All games'))+history(ms)
 }
 let heat=false,board=null,speed=1,nowTick=0,selected='',showNames=true,lastFeed=-1,continuous=false
 const current=()=>ms[mi].rounds[ri],duration=r=>r.end-r.t
@@ -486,15 +487,156 @@ function analysis(){
  let best=P.map(p=>[p,sum(week,p.id)]).filter(a=>a[1].n).sort((a,b)=>ov(b[1])-ov(a[1]))[0]
  return title(T('Сравнение','Comparison'))+comparisonTable(best?.[0])+title(T('Связки · размены за 5 секунд','Pairs · trades in 5s'))+table(['A + B','Matches','A → B','B → A'],pairs)+title(T('Реализация раундов','Round conversion'))+table(['Map','T','CT',T('После установки','Post-plant'),T('Ретейк','Retake')],[...new Set(ms.map(m=>m.map))].map(k=>{let all=ms.filter(m=>m.map===k).flatMap(m=>m.rounds);return [e(k),...['T','CT','T','CT'].map((side,i)=>{let r=all.filter(a=>a.side===side&&(i<2||a.plant));return r.filter(a=>a.win).length+'/'+r.length})]}))+opponents(ms)
 }
+let coachSession='',coachSide='',reviewContext=null
+function roundEvidence(list,s,side=''){
+ return list.flatMap(m=>m.rounds.flatMap((r,j)=>{
+  const x=r.stats[s]
+  if(!x||side&&r.side!==side)return []
+  const kills=r.log.filter(a=>a[1]==='K'&&a[2]===s&&r.teams[a[3]]&&r.teams[a[3]]!==r.teams[s])
+  const death=r.log.find(a=>a[1]==='K'&&a[3]===s)
+  const last=kills.findLast(a=>a[0]<death?.[0])
+  const fast=!!(last&&death&&death[0]-last[0]<=320)
+  const flashes=(r.teamFlashes||[]).filter(a=>a[1]===s)
+  const low=!!(x.d&&!x.k&&!x.a&&!x.traded&&(x.damage||0)<40)
+  return [{m,j,r,x,kills,death,last,fast,flashes,low}]
+ }))
+}
+const totalOf=(rows,key)=>rows.reduce((n,a)=>n+(a.x[key]||0),0)
+function viewEvidence(game,roundNo,tick){
+ reviewContext={game,roundNo,top:window.scrollY}
+ heightMode=0
+ openMatch(game,roundNo)
+ selected=id
+ seek(Math.max(0,tick-256))
+ $('.arena').scrollIntoView({block:'start'})
+}
+function returnToCoach(){
+ const top=reviewContext?.top||0
+ reviewContext=null
+ go(4);scrollTo(0,top)
+}
+function clip(row,tick){
+ const {m,j,r}=row
+ return btn('viewEvidence('+ms.indexOf(m)+','+j+','+tick+')','▶　'+e(mapName(m.map))+' · '+r.side+' R'+(j+1)+' · '+fmt(tick),'clip')
+}
+function strengths(rows){
+ const n=k=>totalOf(rows,k),op=n('op'),fd=n('fd'),wins=rows.filter(a=>a.x.op&&a.r.win).length
+ const awp=rows.filter(a=>a.x['shot/awp']),effective=awp.filter(a=>a.x['gun/awp'])
+ const multi=rows.filter(a=>a.x.multi),assisted=rows.filter(a=>a.x.a)
+ let title,body,example,tick
+ if(effective.length>=3&&effective.length*2>=awp.length){
+  title=T('Сохрани игру с AWP','Keep creating chances with the AWP')
+  body=T('Ты сделал хотя бы один фраг с AWP в '+effective.length+' из '+awp.length+' раундов, где стрелял из неё. Всего '+n('gun/awp')+' фрагов. Посмотри, с какой позиции ты начал удачный раунд и куда мог уйти после выстрела.','You got an AWP kill in '+effective.length+' of '+awp.length+' rounds with an AWP shot, for '+n('gun/awp')+' kills. Review the starting angle and the escape route.')
+  example=effective.find(a=>a.r.win&&a.x.op)||effective[0];tick=example.kills.find(a=>a[4]==='awp')?.[0]
+ }else if(assisted.length>=3&&assisted.length>=rows.length*.22){
+  title=T('Ты помогаешь завершать дуэли','You help teammates finish fights')
+  body=T('У тебя '+n('a')+' ассистов в '+assisted.length+' из '+rows.length+' раундов. Сохрани игру в паре. Перед выходом назови, кого будешь разменивать.','You recorded '+n('a')+' assists across '+assisted.length+' of '+rows.length+' rounds. Keep pairing up and call whose trade you cover.')
+ }else if(op>fd&&op>=3){
+  title=T('Первые дуэли в плюс','Positive opening balance')
+  body=T('Ты открыл '+op+' раундов и погиб первым '+fd+' раз. Из твоих открытий команда выиграла '+wins+' из '+op+'. Повтори удачный тайминг с тем же прикрытием.','You opened '+op+' rounds and died first '+fd+' times. Your team converted '+wins+' of '+op+' openings. Reuse a winning timing with the same cover.')
+  example=rows.find(a=>a.x.op&&a.r.win)||rows.find(a=>a.x.op);tick=example.kills[0]?.[0]
+ }else if(multi.length){
+  title=T('Как получился второй фраг','How the second kill happened')
+  body=T('В '+multi.length+' из '+rows.length+' раундов ты забрал минимум двоих. Сравни укрытие и положение прицела перед вторым контактом с неудачными дуэлями.','You got multiple kills in '+multi.length+' of '+rows.length+' rounds. Compare your cover and crosshair before the second contact with a lost duel.')
+  example=multi.find(a=>a.r.win)||multi[0];tick=example.kills[1]?.[0]
+ }else{
+  title=T('Ориентир для разбора','Review baseline')
+  body=T('Пока мало повторяющихся удачных эпизодов. Из '+rows.length+' раундов команда выиграла '+n('win')+'. Сравни свою позицию в начале двух разных раундов.','Few repeated successes yet. Your team won '+n('win')+' of '+rows.length+' rounds. Compare two starting positions.')
+ }
+ return '<article class="positive"><small class="tag">'+T('ЧТО СОХРАНИТЬ','WHAT TO KEEP')+'</small><h3>'+title+'</h3><p>'+body+'</p>'+(example&&tick!=null?clip(example,tick):'')+'</article>'
+}
+function coachTopics(rows){
+ const all=rows.length,n=k=>totalOf(rows,k)
+ const fast=rows.filter(a=>a.fast),frag=rows.filter(a=>a.x.k),loss=fast.filter(a=>!a.r.win)
+ const flashed=rows.filter(a=>a.x.badflash),first=rows.filter(a=>a.x.fd&&!a.x.traded),ahead=rows.filter(a=>a.x.ahead)
+ const low=rows.filter(a=>a.low)
+ const topics=[]
+ function add(priority,key,items,title,body,action,drill,getTick){
+  if(items.length)topics.push({priority,key,items,title,body,action,drill,getTick})
+ }
+ add(loss.length/all>=.08?6:2,'fast',fast,T('Что происходит после фрага','What happens after a kill'),
+ T('В '+fast.length+' из '+frag.length+' раундов с фрагом ты погиб в следующие 5 секунд после последнего убийства. Из них '+loss.length+' проиграны. Проверь, был ли путь отхода и кто держал следующий угол.','In '+fast.length+' of '+frag.length+' rounds with a kill, you died within 5 seconds of your last kill. Your team lost '+loss.length+' of those. Check the exit and who covered the next angle.'),
+ T('До пика выбери укрытие. После фрага смести угол и попроси напарника принять второй контакт. Если нужно остановить выход на плент, оцени, стоит ли остаться.','Pick cover before peeking. After a kill, change angles and ask a teammate to take the next contact. Weigh staying if you must stop a site hit.'),
+ T('Пересмотри до трёх таких смертей. Перед каждой поставь паузу и назови безопасный отход или причину остаться.','Review up to three quick deaths. Pause before each and name an exit or a reason to hold.'),a=>a.last[0])
+ add(flashed.length/all>=.15?7:flashed.length/all>=.10?5:3,'flash',flashed,T('Согласуй флешку с выходом','Sync flashes with the entry'),
+ T('В '+flashed.length+' из '+all+' раундов твои флешки ослепили союзников минимум на 2 секунды. Всего '+n('badflash')+' таких попаданий по своим при '+n('util/flashbang')+' бросках. Один бросок мог задеть нескольких.','In '+flashed.length+' of '+all+' rounds your flashes blinded teammates for at least 2 seconds. There were '+n('badflash')+' such hits over '+n('util/flashbang')+' throws. One throw can hit multiple allies.'),
+ T('Перед броском назови точку взрыва и дай отсчёт. Если союзник уже вышел, перенеси флешку за его спину или придержи её.','Call the burst location and count down. If a teammate is already out, flash behind them or hold it.'),
+ T('Отработай пять выходов в паре. Цель — ни одного ослепления своего на 2 секунды и дольше.','Drill five paired entries. Aim for zero teammate blinds lasting at least two seconds.'),a=>a.flashes[0]?.[0])
+ add(first.length/all>=.06?5:2,'first',first,T('Сделай первый контакт разменным','Make first contact tradable'),
+ T('Из '+n('fd')+' первых смертей '+first.length+' остались без размена за 5 секунд. Посмотри на дистанцию до второго игрока и момент выхода.','Of '+n('fd')+' opening deaths, '+first.length+' went untraded for five seconds. Check spacing and timing.'),
+ T('На T дождись готовности второго номера. На CT после первого выстрела уходи за укрытие, если никто не может тебя разменять.','On T, wait for the second player. On CT, fall back after the first shot if nobody can trade.'),
+ T('На трёх первых контактах заранее договорись, кто принимает повторный пик.','Before three opening fights, agree who covers the next peek.'),a=>a.death?.[0])
+ add(low.length/all>=.25?6:low.length/all>=.2?4:1,'low',low,T('Проверь, как ты входишь в дуэль','Review your approach to duels'),
+ T('В '+low.length+' из '+all+' раундов ты погиб без фрага, ассиста и быстрого размена, нанеся меньше 40 урона. Проверь, сколько углов открывал одновременно. Польза дымов и информации здесь не измеряется.','In '+low.length+' of '+all+' rounds you died below 40 damage with no kill, assist or quick trade. Check how many angles you exposed. Smokes and calls are not measured here.'),
+ T('Разбей выход на два движения. Сначала открой один угол с готовым прицелом, затем смещайся под прикрытие напарника.','Split the peek in two. Clear one angle with your crosshair ready, then move with cover.'),
+ T('Выбери один проблемный выход. Пройди его пять раз с остановкой перед каждым новым углом.','Pick one difficult entry. Repeat it five times, stopping before each new angle.'),a=>a.death?.[0])
+ add(ahead.filter(a=>!a.r.win).length/all>=.04?4:1,'ahead',ahead,T('Проверь риск при преимуществе','Check risk when ahead'),
+ T('В '+ahead.length+' раундах ты погиб при перевесе минимум в два игрока. Команда проиграла '+ahead.filter(a=>!a.r.win).length+' из них. Сам факт смерти не доказывает ошибку.','You died with a lead of two or more players in '+ahead.length+' rounds. Your team lost '+ahead.filter(a=>!a.r.win).length+' of them. A death alone is not proof of a mistake.'),
+ T('При 5v3 и 4v2 проверь время, бомбу и позиции своих. Если соперник должен идти к тебе, сыграй перекрёстно.','At 5v3 or 4v2, check time, bomb and teammates. Set a crossfire when opponents must come to you.'),
+ T('В следующих трёх ситуациях с перевесом проговори, с кем держишь перекрёстный огонь.','In the next three advantages, call your crossfire partner.'),a=>a.death?.[0])
+ return topics.sort((a,b)=>b.priority-a.priority||b.items.length-a.items.length)
+}
+function episodeText(a,key,tick){
+ const p=a.r.frames.findLast(f=>f[0]<=tick)?.[1].find(v=>v[0]===id)
+ const place=p?.[7],area=place?e(T(zones[place]||place,place))+' · ':''
+ const weapon=e(a.death?.[4]||'—')
+ const result=a.r.win?T('Раунд выигран','Round won'):T('Раунд проигран','Round lost')
+ let text=''
+ if(key==='fast'){
+  const time=((a.death[0]-a.last[0])/64).toFixed(1)
+  text=T('Фраг с '+e(a.last[4])+', через '+time+' с тебя убили с '+weapon+'.','Kill with '+e(a.last[4])+', killed by '+weapon+' after '+time+'s.')
+ }else if(key==='flash'){
+  const time=a.flashes[0][2]
+  text=T('Союзник ослеп на '+time+' с.','A teammate was flashed for '+time+'s.')
+ }else if(key==='low')text=T('До смерти ты нанёс '+(a.x.damage||0)+' урона.','You dealt '+(a.x.damage||0)+' damage before dying.')
+ else if(key==='first')text=T('Тебя убили первым с '+weapon+'.','You died first to '+weapon+'.')
+ else text=T('Смерть при перевесе минимум в два игрока.','Death while at least two players ahead.')
+ return '<p class="clipNote">'+area+text+' '+result+'.</p>'
+}
+function topicCard(topic,i){
+ const {items,title,body,action,drill,getTick}=topic
+ const examples=items.slice().sort((a,b)=>Number(a.r.win)-Number(b.r.win))
+ const timed=examples.filter(a=>getTick(a)!=null)
+ const clips=timed.map(a=>clip(a,getTick(a)))
+ const countT=items.filter(a=>a.r.side==='T').length
+ const split=T('Раунды с эпизодом','Rounds with this event')+'　T '+countT+'　·　CT '+(items.length-countT)
+ const note=timed.length?episodeText(timed[0],topic.key,getTick(timed[0])):''
+ return '<article class="focusCard"><small class="tag">'+T('РАЗБОР','REVIEW')+'　0'+(i+1)+'</small><h3>'+title+'</h3><small>'+split+'</small><p>'+body+'</p>'+(i?'<strong>'+T('Что изменить','Adjustment')+'</strong><p>'+action+'</p>':'')+'<strong>'+T('Упражнение','Drill')+'</strong><div class="exercise">'+drill+'</div>'+ (clips.length?'<div class="row">'+clips[0]+'</div>'+note:'')+'<div class="row">'+clips.slice(1,2).join('')+'</div>'+(clips.length>2?'<details><summary>'+T('Ещё эпизоды','More clips')+' · '+(clips.length-2)+'</summary><div class="row">'+clips.slice(2).join('')+'</div></details>':'')+'</article>'
+}
+function sideReport(rows){
+ const sides=['T','CT'].map(side=>{
+  const list=rows.filter(a=>a.r.side===side),n=k=>totalOf(list,k)
+  return {side,count:list.length,damage:list.length?n('damage')/list.length:null,first:n('op'),fd:n('fd'),tr:n('tr'),flash:n('badflash'),k:n('k'),d:n('d')}
+ })
+ const [a,b]=sides.slice().sort((u,v)=>u.damage-v.damage)
+ const comment=a.count>=10&&b.count>=10&&b.damage-a.damage>=10?
+ T('За '+a.side+' ты наносишь в среднем на '+(b.damage-a.damage).toFixed(1)+' урона за раунд меньше. Выбери эту сторону сверху и сравни первые контакты. Состав карт и экономика могли повлиять на разницу.','Your '+a.side+' ADR is '+(b.damage-a.damage).toFixed(1)+' lower. Select that side above to review early contacts. Maps and economy can affect the gap.'):''
+ return title(T('Атака и защита','Attack and defense'))+table([T('Сторона','Side'),'R','ADR','K / D',T('Первые + / −','Opening K / D'),T('Размены','Trades'),T('Флешки по своим ≥2 с','Ally blinds ≥2s')],sides.map(a=>[a.side,a.count,a.damage?.toFixed(1)??'—',a.k+' / '+a.d,a.first+' / '+a.fd,a.tr,a.flash]))+(comment?'<p>'+comment+'</p>':'')
+}
 function coach(){
- let list=ms.filter(m=>m.players.includes(id))
- return switches()+title(T('План тренировок','Practice plan'))+(list.length?sessions(list).reverse().map(s=>{
- let games=list.filter(m=>m.session===s),x=sum(games,id),prev=sum(list.filter(m=>m.session<s),id)
- return box('<h3>'+e(s)+' · '+x.n+' R</h3>'+[['badflash',T('Флешки по своим ≥2 с. Отработай пять выходов в паре с командой на разворот.','Teammates flashed ≥2s. Drill five turns with a partner.')],['ahead',T('Смерти при +2. Пересмотри отход после контакта и позицию для размена.','Deaths at +2. Review fallback angles and trade spacing.')],['fd',T('Первые смерти. Сравни два тайминга выхода с напарником.','Opening deaths. Compare two peek timings with a teammate.')]].map(([key,msg])=>'<p>'+msg+' <b>'+x[key]+'</b> · '+T('на 10 раундов','per 10 rounds')+' '+(10*x[key]/x.n).toFixed(1)+' / '+T('ранее','prior')+' '+(prev.n?(10*prev[key]/prev.n).toFixed(1):'—')+'</p>'+games.map(m=>m.rounds.map((r,j)=>r.stats[id]?.[key]?btn('openMatch('+ms.indexOf(m)+','+j+')',e(m.map)+' R'+(j+1)):'').join('')).join('')).join(''))
- }).join(''):empty())
+ const list=ms.filter(m=>m.players.includes(id)),dates=sessions(list).reverse()
+ if(!dates.length)return switches()+empty()
+ if(!dates.includes(coachSession))coachSession=dates[0]
+ const games=list.filter(m=>m.session===coachSession),all=roundEvidence(games,id)
+ const rows=all.filter(a=>!coachSide||a.r.side===coachSide)
+ const controls=switches()+'<div class="row coachControls">'+opt(dates.map(d=>[d,d]),coachSession,'coachSession=this.value;draw()')+opt([['',T('Обе стороны','Both sides')],['T','T'],['CT','CT']],coachSide,'coachSide=this.value;draw()')+'<small>'+T('Матчей','Matches')+' · '+new Set(rows.map(a=>a.m)).size+'　'+T('Раундов','Rounds')+' · '+rows.length+'</small></div>'
+ if(!rows.length)return controls+empty()
+ const topics=coachTopics(rows),lead=topics[0],player=P.find(p=>p.id===id)
+ const n=k=>totalOf(rows,k),first=n('op'),lost=n('fd')
+ const overviewText=first+lost>=5?T('Ты выиграл '+first+' из '+(first+lost)+' первых дуэлей. ','You won '+first+' of '+(first+lost)+' opening duels. '):''
+ const utilityNote=!n('util/flashbang')&&rows.length>=25?T(' За '+rows.length+' раундов ты не бросил ни одной флешки. Если закуп позволяет, подготовь одну под выход напарника.',' No flashes thrown in '+rows.length+' rounds. When economy permits, prepare one for a teammate.'):''
+ const plan=lead?overviewText+lead.action+utilityNote:T('Выбери один выход и согласуй с напарником, кто первым проверит угол.','Choose one entry and agree who clears first.')
+ const main='<section class="brief"><small class="tag">'+e(player.name)+'　/　'+T('НА СЛЕДУЮЩУЮ ИГРУ','NEXT MATCH')+'</small><h2>'+(lead?({fast:T('Подготовь отход до первого выстрела','Plan your exit before firing'),first:T('Выходи с поддержкой','Take first contact with backup'),low:T('Открывай по одному углу','Clear one angle at a time'),flash:T('Дай напарнику время отвернуться','Give your teammate time to turn'),ahead:T('Сохрани численное преимущество','Protect the player advantage')})[lead.key]:T('Закрепи удачные решения','Keep the good habits'))+'</h2><p>'+plan+'</p><div class="row">'+(lead?btn("document.getElementById('reviewList').scrollIntoView()",T('Разобрать эпизоды ↓','Review clips ↓'),'jump'):'')+'<small>'+T('Первые дуэли','Opening duels')+'　'+first+' / '+lost+'　 ·　'+n('tr')+' '+T('разм.','trades')+'　 ·　'+(n('damage')/rows.length).toFixed(1)+' ADR</small></div></section>'
+ const previous=dates[dates.indexOf(coachSession)+1],before=previous?roundEvidence(list.filter(m=>m.session===previous),id,coachSide):[]
+ const rates=r=>[totalOf(r,'badflash'),totalOf(r,'ahead'),totalOf(r,'fd'),r.filter(a=>a.fast).length,r.filter(a=>a.low).length]
+ const prev=rates(before),labels=T(['Ослепления своих ≥2 с','Смерти при +2 и больше','Первые смерти','Смерти за 5 с после фрага','Смерти с уроном <40 без K/A и размена'],['Ally blinds ≥2s','Deaths with +2 or more','Opening deaths','Deaths within 5s after kill','Deaths under 40 damage, no K/A or trade'])
+ const trend=title(T('Контроль прогресса','Progress check'))+table([T('Показатель','Metric'),T('Всего','Total'),T('На 10 раундов','Per 10 rounds'),before.length?e(previous)+' / 10 R':T('Ранее','Previous')],rates(rows).map((v,i)=>[labels[i],v,(v*10/rows.length).toFixed(2),before.length?(prev[i]*10/before.length).toFixed(2):'—']))
+ const coaching=topics.length?'<div id="reviewList">'+title(T('Что стоит пересмотреть','What to review'))+'<div class="grid">'+topics.slice(0,2).map(topicCard).join('')+'</div>'+(topics.length>2?'<details><summary>'+T('Другие ситуации','Other situations')+' · '+(topics.length-2)+'</summary><div class="grid">'+topics.slice(2).map((a,i)=>topicCard(a,i+2)).join('')+'</div></details>':'')+'</div>':''
+ return controls+(rows.length<30?'<p class="sample">'+T('Меньше 30 раундов. Выводы относятся только к этим эпизодам.','Under 30 rounds. Treat findings as specific to these plays.')+'</p>':'')+'<div class="briefGrid">'+main+strengths(rows)+'</div>'+coaching+sideReport(all)+trend+'<p>'+T('Приоритеты выбраны по правилам для повторяющихся ситуаций. Они не доказывают причину поражения. В повторе проверь угол, тайминг и прикрытие. Для сравнения сессий выбери одинаковые режим и карту.','Priorities use rules for recurring events. They do not establish why a round was lost. Review angles, timing and cover. Filter to the same mode and map when comparing sessions.')+'</p>'
 }
 function tactics(){return title(T('Книга тактик','Playbook'))+'<div class="grid">'+[...db.tactics,...[['Mirage · T','Контроль мида','Mid control','AWP держит окно. Второй номер даёт дым в коннектор. Энтри идёт под флешку с топ-мида.','AWP holds window. Second player smokes connector. Entry peeks on a top-mid flash.'],['Ancient · CT','Удержание B','Holding B','Первый контакт с рампы, отход в укрытие. Партнёр из Cave готовит флешку и размен.','Take ramp contact, fall back. Cave prepares a flash and trade.'],['Anubis · CT','Ретейк A','A retake','Назови игрока с набором и время. Закрой Main дымом. Один обезвреживает, остальные держат выходы.','Call kit and time. Smoke Main. One defuses, others cover.']]].map(a=>'<article><small class="tag">'+e(a[0])+'</small><h3>'+e(a[en?2:1])+'</h3><p>'+e(a[en?4:3])+'</p></article>').join('')+'</div>'}
 function draw(){
+ if(page!==2)reviewContext=null
  stopPlay();board=null;heat=false;selected="";lastFeed=-1
  document.documentElement.lang=en?'en':'ru'
  $('#lang').textContent=en?'RU':'EN'
