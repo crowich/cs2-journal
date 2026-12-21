@@ -20,11 +20,24 @@ for(const dir of ['docs',...process.argv.slice(2)]){
  const sampleScore=rating(P[0].id).score
  db.opponents={}
  if(sampleScore!==rating(P[0].id).score)throw Error('External data affected rating')
- const game=(id,k)=>({session:'2026-12-20',players:[id],rounds:[{stats:{[id]:{n:1,k}}}]})
- const twenty=Array.from({length:20},()=>game('a',1))
- const mix=[game('b',0),...twenty,game('a',0)]
- if(rating('a',undefined,mix).count!==20 || rating('a',undefined,mix).attributes[0]!==85 || rating('b',undefined,mix).count!==1 || rating('z',undefined,mix).score!=='—')throw Error('Rolling window')
- if(rating('a',undefined,[game('a',0),...twenty]).attributes[0]!==83)throw Error('New match ignored')
+ let seq=0
+ const line=(damage,n=10)=>({n,damage,k:0,d:0,a:0,op:0,fd:0,tr:0,survive:n})
+ const game=(damage=500)=>({id:++seq,session:'2026-12-20',players:['a'],rounds:Array(10),lobby:{a:line(damage),P1:line(250,5),P2:line(999,4)}})
+ const twenty=Array.from({length:20},()=>game())
+ const mix=[twenty[0],...twenty,game(0)]
+ const result=rating('a',undefined,mix)
+ if(result.count!==20||result.score!==50||result.pot!==50||result.attributes.some(v=>v!==50)||rating('z',undefined,mix).score!=='—')throw Error('Window or ties')
+ const single=game(501)
+ if(rating('a',undefined,[single]).score!==67||rating('a',undefined,[single]).pot!=='—')throw Error('Damage or P75')
+ if(rating('a',undefined,[single,...twenty]).attributes[0]!==53)throw Error('New match ignored')
+ Object.assign(single.lobby.a,{tr:4,op:5,survive:5})
+ if(rating('a',undefined,[single]).score!==67)throw Error('Extra credit')
+ single.lobby.a.n=4
+ if(rating('a',undefined,[single]).count)throw Error('Short appearance')
+ for(const m of db.matches)for(const sid of m.players){
+  const row=comparison(m,sid)
+  if(row&&row.ranks.some(v=>!Number.isFinite(v)||v<0||v>100))throw Error('Invalid rank')
+ }
  console.log(db.matches.length,'matches OK')
  `)
 }

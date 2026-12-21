@@ -33,6 +33,14 @@ for path in sorted(a.data.glob('*.json')):
         check(r['frames'] and r['end']>r['t'] and set(r['stats'])<=set(m['players']),'Round structure')
         for s in r['stats'].values():
             check(s['n']==1 and all(type(v)==int and v>=0 for v in s.values()),'Stats')
+    lobby=m['lobby']
+    check(set(lobby)==set().union(*(r['teams'] for r in m['rounds'])) and set(m['players'])<=set(lobby),'Lobby coverage')
+    for key,x in lobby.items():
+        check(key in m['players'] or re.fullmatch('P[0-9]+',key),'Anonymous lobby ID')
+        check(set(x)==set('n k d damage a op fd tr survive'.split()) and all(type(v)==int and v>=0 for v in x.values()),'Lobby fields')
+        check(x['n']==sum(key in r['teams'] for r in m['rounds']),'Round count')
+        if key in m['players']:
+            check(all(v==sum(r['stats'].get(key,{}).get(k,0) for r in m['rounds']) for k,v in x.items()),'Lobby totals')
     for n in m['notes']:
         check(n['player'] in m['players'] and 1<=n['round']<=len(m['rounds']) and n['ru'] and n['en'],'Incomplete review')
     for source in m['sources']:url(source['url'])
