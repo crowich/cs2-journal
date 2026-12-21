@@ -42,7 +42,7 @@ for path in sorted(a.data.glob('*.json')):
     check(set(lobby)==set().union(*(r['teams'] for r in m['rounds'])) and set(m['players'])<=set(lobby),'Lobby coverage')
     for key,x in lobby.items():
         check(key in m['players'] or re.fullmatch('P[0-9]+',key),'Anonymous lobby ID')
-        check(set(x)==set('n k d damage a op fd tr survive'.split()) and all(type(v)==int and v>=0 for v in x.values()),'Lobby fields')
+        check(set(x)==set('n k d damage a op fd tr survive multi ud goodflash badflash'.split()) and all(type(v)==int and v>=0 for v in x.values()),'Lobby fields')
         check(x['n']==sum(key in r['teams'] for r in m['rounds']),'Round count')
         if key in m['players']:
             check(all(v==sum(r['stats'].get(key,{}).get(k,0) for r in m['rounds']) for k,v in x.items()),'Lobby totals')
