@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s),P=db.players.filter(p=>p.id),T=(a,b)=>en?b:a,e=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),name=id=>e(P.find(p=>p.id===id)?.name||id),colors=['#bc9aff','#66e8cd','#94abff','#ffc787','#ee9fff','#8ebad7']
 let en=false,page=0,id=P[0].id,mode='',group='',map='',mi=0,ri=0,clock,ms=[],D=[],period=0
 const tab=()=>T(['Обзор','Игроки','Матчи','Аналитика','Тренер','Тактики'],['Overview','Players','Matches','Analysis','Coach','Playbook'])
-const btn=(a,b,c='')=>'<button class="'+c+'" onclick="'+a+'">'+b+'</button>',go=n=>{page=n;draw();scrollTo(0,0)},profile=i=>{id=db.players[i].id;go(1)},opt=(items,v,action)=>'<select onchange="'+action+'">'+items.map(([a,b])=>'<option value="'+e(a)+'" '+(String(a)===String(v)?'selected':'')+'>'+e(b)+'</option>').join('')+'</select>',player=()=>opt(P.map(p=>[p.id,p.name]),id,'id=this.value;draw()')
+const btn=(a,b,c='')=>'<button class="'+c+'" onclick="'+a+'">'+b+'</button>',go=n=>{page=n;draw();scrollTo(0,0)},profile=i=>{id=db.players[i].id;go(1)},opt=(items,v,action)=>'<select onchange="'+action+'">'+items.map(([a,b])=>'<option value="'+e(a)+'" '+(String(a)===String(v)?'selected':'')+'>'+e(b)+'</option>').join('')+'</select>'
 const title=x=>'<h2>'+x+'</h2>',box=x=>'<div class="panel">'+x+'</div>',tiles=xs=>'<div class="tiles">'+xs.map(([a,b])=>'<div class="tile"><p>'+a+'</p><b>'+b+'</b></div>').join('')+'</div>',table=(h,rs)=>box('<table><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+rs.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</table>'),empty=()=>box('<h3>'+T('Пока нет матчей','No matches yet')+'</h3><p>'+T('Измените фильтры или добавьте демку через агента.','Change filters or add a demo through your agent.')+'</p>'+guide()),guide=()=>'<a href="https://github.com/crowich/cs2-journal#readme">'+T('Как добавить матч ↗','How to add matches ↗')+'</a>'
 const sum=(list,s)=>{let x={};for(let m of list)for(let r of m.rounds)for(let [k,v] of Object.entries(r.stats[s]||{}))x[k]=(x[k]||0)+v;return new Proxy(x,{get:(o,k)=>k==='periodScore'?rating(s,'9999',list,Infinity).score:o[k]||0})}
 const round=Math.round,ov=x=>x.periodScore,kd=x=>x.d?(x.k/x.d).toFixed(2):x.k?'∞':'—',pct=(a,b)=>b?round(a/b*100)+'%':'—',adr=x=>x.n?(x.damage/x.n).toFixed(1):'—'
@@ -57,23 +57,58 @@ function opponents(list){
  return [e(m.session),e(m.map),score(m).join(' : '),(o.adr.reduce((a,b)=>a+b,0)/o.adr.length).toFixed(1),'<a href="https://csstats.gg/match/'+e(o.match)+'" target="_blank" rel="noreferrer">'+T('Табло','Scoreboard')+' ↗</a>']
  }))
 }
+const icons=['M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','M16 21v-2a5 5 0 0 0-5-5H8a5 5 0 0 0-5 5v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M17 4q6 3 0 7 M18 14q4 1 4 6','M3 5h18v14H3z M10 9l5 3-5 3z','M4 20v-7 M12 20V4 M20 20V9','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 1v6 M12 17v6 M1 12h6 M17 12h6','M2 5l7-2 6 2 7-2v16l-7 2-6-2-7 2z M9 3v16 M15 5v16','M9 5l7 7-7 7','M6 3h12v5a6 6 0 0 1-12 0z M6 5H2q0 7 5 7 M18 5h4q0 7-5 7 M12 14v6 M7 21h10']
+const icon=i=>'<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[i]+'"/></svg>'
+const avatar=p=>'<span class="avatar" aria-hidden="true">'+e(p.name.slice(0,2).toUpperCase())+(p.avatar?'<img alt="" src="'+e(p.avatar)+'" onerror="this.remove()">':'')+'</span>'
+const identity=p=>'<span class="ident">'+avatar(p)+'<span><strong>'+e(p.name)+'</strong><small>'+e(p.role)+'</small></span></span>'
+function plot(f,i){
+ const data=f.rows.slice().reverse()
+ if(!data.length)return '<span class="plot"></span>'
+ const pts=data.map(({points},j)=>[data.length===1?150:18+264*j/(data.length-1),55-points*.48])
+ const line='M'+pts.join(' L')
+ return '<svg class="plot" viewBox="0 0 300 65" preserveAspectRatio="none" role="img"><title>'+data.map(r=>e(r.m.map)+' '+round(r.points)).join(' → ')+'</title><defs><linearGradient id="area'+i+'" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".3"/><stop offset="1" stop-color="currentColor" stop-opacity=".02"/></linearGradient></defs><path d="'+line+' V66 H'+pts[0][0]+'Z" fill="url(#area'+i+')"/><path d="'+line+'" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>'+pts.map(([x,y],j)=>'<circle cx="'+x+'" cy="'+y+'" r="'+(j===pts.length-1?4.8:3.5)+'"/>').join('')+'</svg>'
+}
 function card(p,i){
- let recent=form(p.id),o=overall(p.id),c=colors[i%6],blank=!p.id
- return '<button class="card '+(blank?'vacant':'')+'" style="--c:'+c+'" '+(blank?'disabled':'onclick="profile('+i+')"')+'><div class="row between"><small>0'+(i+1)+'</small><small>'+e(p.role)+'</small></div><div class="badge">'+(blank?'+':p.avatar?'<img alt="" src="'+e(p.avatar)+'">':e(p.name.slice(0,2).toUpperCase()))+'</div><strong>'+e(p.name||T('Свободно','Open slot'))+'</strong><small>'+(blank?(p.role==='SUB'?T('Запас','Reserve'):T('Основа','Starter')):'OVR '+o+' · P75 '+potential(p.id)+'<br><b class="good">'+T('ФОРМА','FORM')+' '+formText(recent)+'</b><br>'+rating(p.id).count+'/20 '+T('ДЕМО','DEMOS'))+'</small></button>'
+ const f=form(p.id)
+ return '<button class="card" style="--c:'+colors[i%6]+'" onclick="profile('+db.players.indexOf(p)+')"><span class="statline">'+identity(p)+'<span class="ovr">'+overall(p.id)+'<small>OVR</small></span></span><span class="statline">'+T('Форма','Form')+'<b>'+f.score+'<small> / 100</small></b></span>'+plot(f,i)+'</button>'
+}
+function switches(){
+ return '<div class="switches">'+P.map(p=>btn("id='"+p.id+"';draw()",avatar(p)+e(p.name),'row '+(id===p.id?'on':''))).join('')+'<a href="https://steamcommunity.com/profiles/'+id+'" target="_blank" rel="noreferrer">Steam ↗</a></div>'
+}
+function resetFilters(){mode=map=group='';period=mi=ri=0;draw()}
+function heading(label){
+ return '<div class="heading"><div><span class="tag">'+e(db.name)+'　/　CS2</span><h1>'+label+'</h1></div>'+(page===5?'':filters())+'</div>'
 }
 function filters(){
- return '<div class="row filters">'+opt([['',T('Все режимы','All modes')],...['FACEIT','Premier','MM','Wingman'].map(x=>[x,x])],mode,'mode=this.value;mi=ri=0;draw()')+opt([['',T('Все группы','All parties')],['solo','Solo'],['stack',T('Команда 2+','Team 2+')]],group,'group=this.value;mi=ri=0;draw()')+opt([['',T('Все карты','All maps')],...[...new Set(db.matches.map(m=>m.map))].map(x=>[x,x])],map,'map=this.value;mi=ri=0;draw()')+opt([[0,T('Всё время','All time')],[1,T('День','Day')],[7,T('Неделя','Week')],[30,T('30 дней','30 days')]],period,'period=+this.value;mi=ri=0;draw()')+'</div>'
+ return '<div class="row filters">'+opt([['',T('Все режимы','All modes')],...['FACEIT','Premier','MM','Wingman'].map(x=>[x,x])],mode,'mode=this.value;mi=ri=0;draw()')+opt([['',T('Все группы','All parties')],['solo','Solo'],['stack',T('Команда 2+','Team 2+')]],group,'group=this.value;mi=ri=0;draw()')+opt([['',T('Все карты','All maps')],...[...new Set(db.matches.map(m=>m.map))].map(x=>[x,mapName(x)])],map,'map=this.value;mi=ri=0;draw()')+opt([[0,T('Всё время','All time')],[1,T('День','Day')],[7,T('Неделя','Week')],[30,T('30 дней','30 days')]],period,'period=+this.value;mi=ri=0;draw()')+((mode||map||group||period)?btn('resetFilters()',T('Сбросить','Reset')):'')+'</div>'
 }
 function score(m){let w=m.rounds.filter(r=>r.win).length;return [w,m.rounds.length-w]}
-function history(list){return list.length?table([T('Сессия','Session'),T('Карта','Map'),T('Счёт','Score'),T('Состав','Roster'),''],list.map(m=>[e(m.session),e(m.map)+' · '+m.mode,score(m).join(' : '),m.players.map(name).join(', '),btn('openMatch('+ms.indexOf(m)+',0)','2D ↗')])):empty()}
+const mapName=k=>({de_cbble:'Cobblestone',de_dust2:'Dust II'}[k]||k.replace(/^(cs|de)_/,'').replace(/^./,c=>c.toUpperCase()))
+function art(k){
+ const [sky,light,shade,base]=({de_anubis:['#80cbec','#ffdb95','#b46d44','#5d433f'],de_ancient:['#98d5d4','#aeb677','#537158','#253d37'],de_cbble:['#b5cce6','#bbb2af','#797481','#39384c'],cs_office:['#b1cef3','#ebe8db','#8495ab','#425269'],de_mirage:['#99d6ff','#ffd397','#c97958','#664852']}[k]||['#b2ceec','#e8c291','#a67760','#554340'])
+ const scene=k==='de_anubis'?'M9 55V12H6V7H28V12H25V55 M70 55V17H66V12H89V17H85V55 M37 49L45 22H60L66 49':k==='de_ancient'?'M9 55V42H18V32H29V24H38V14H64V24H74V32H84V42H94V55':k==='de_cbble'?'M7 52V9H14V14H20V9H26V14H32V9H38V32H64V16H70V21H76V16H82V21H88V16H94V52':k==='cs_office'?'M4 55V7L62 15V55 M68 55V22H97V55':'M0 55V21H12V15H33V55 M63 55V6H82V19H100V55'
+ return '<svg class="art" viewBox="0 0 100 56" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="100" height="56" fill="'+sky+'"/><circle cx="53" cy="12" r="7" fill="#fff5c9"/><path fill="'+shade+'" d="M0 33L25 20 46 36 83 21 100 31V56H0Z"/><path fill="'+light+'" d="'+scene+'"/><path fill="'+shade+'" d="M23 56V15L33 19V53 M75 56V21L87 25V56 M0 49L100 43V56H0Z"/><path fill="'+base+'" d="M0 39L41 49 30 56H0 M100 33L65 50 72 56H100 M44 47V37a6 6 0 0 1 12 0V47Z"/>'+(k==='cs_office'?'<path stroke="#647696" stroke-width="5" d="M6 18L60 23 M6 28L60 32 M6 38L60 41"/>':'')+'</svg>'
+}
+function history(list){
+ return list.length?'<div class="block">'+list.map(m=>{
+ const [a,b]=score(m),win=a>b,tie=a===b
+ return btn('openMatch('+ms.indexOf(m)+',0)',art(m.map)+'<span class="meta"><strong>'+e(mapName(m.map))+'</strong><small>'+e(m.mode)+' · '+e(m.session.slice(0,10).split('-').reverse().join('.'))+'</small></span><span class="people">'+m.players.map(s=>avatar(P.find(p=>p.id===s))).join('')+'</span><span class="result '+(tie?'muted':win?'good':'bad')+'">'+a+' : '+b+'<i>'+(tie?'D':win?'W':'L')+'</i></span>'+icon(6),'game')
+ }).join('')+'</div>':empty()
+}
+let allGames=false
+function summaryPanel(){
+ const games=ms.length,w=ms.filter(m=>score(m)[0]>score(m)[1]).length,l=ms.filter(m=>score(m)[0]<score(m)[1]).length
+ const palette=['#53dfb1','#ff8494','#83859c']
+ const ring=games?'conic-gradient('+palette[0]+' '+100*w/games+'%,'+palette[1]+' 0 '+100*(w+l)/games+'%,'+palette[2]+' 0)':'#292937'
+ return '<section class="block"><div class="row between"><h2>'+T('Результаты','Results')+'</h2><small>'+ms.reduce((a,m)=>a+m.rounds.length,0)+' '+T('раундов','rounds')+'</small></div><div class="summaryBody"><div class="donut" style="background:'+ring+'"><span>'+pct(w,games)+'<small>'+T('Побед','Win rate')+'</small></span></div><div class="legend"><div>'+T('Матчи','Matches')+'<b>'+games+'</b></div>'+[w,l,games-w-l].map((v,i)=>'<div><i style="background:'+palette[i]+'"></i>'+T(['Победы','Поражения','Ничьи'],['Wins','Losses','Draws'])[i]+'<b>'+v+'</b></div>').join('')+'</div></div></section>'
+}
 function home(){
- let wins=ms.filter(m=>score(m)[0]>score(m)[1]).length
- return '<div class="hero"><svg viewBox="0 0 430 250"><defs><pattern id="g" width="21" height="21" patternUnits="userSpaceOnUse"><path d="M21 0H0V21" fill="none" stroke="#dac6ff" opacity=".22"/></pattern></defs><rect width="100%" height="100%" fill="url(#g)"/><g transform="translate(260 125) rotate(-17)" fill="none" stroke="#bea6ff"><circle r="114" stroke-dasharray="3 5"/><circle r="94"/><circle r="68" stroke-dasharray="50 12"/><path d="M-145 0H145M0-145V145"/><path d="M-61 36L-16-37H8L-37 36ZM-28 36L17-37H41L-4 36Z" fill="#c6adff"/><path d="M6 36L22 9L38 36Z" fill="#69f1cf" stroke="none"/></g></svg><span class="tag">●　'+e(db.name)+'　 /　 CS2</span><h1>'+T('Дневник команды','Team journal')+'</h1><p>'+T('От первого контакта до клатча. Статистика, разбор раундов и тренировки для каждого игрока.','From first contact to clutch. Stats, round reviews and individual practice.')+'</p>'+btn('go(2)',T('История матчей　↗','Match history　↗'),'cta')+'</div>'+filters()+tiles([[T('Матчи','Matches'),ms.length],[T('Победы','Wins'),wins],['WR',pct(wins,ms.length)],[T('Раунды','Rounds'),ms.reduce((a,m)=>a+m.rounds.length,0)]])+title(T('Состав','Roster'))+'<div class="cards">'+db.players.map(card).join('')+'</div>'+overview()+title(T('Последние игры','Recent games'))+history(ms.slice(0,5))
+ return heading(T('Обзор команды','Team overview'))+'<div class="section row between"><h2>'+T('Состав','Roster')+'</h2>'+btn('go(3)',T('Сравнить игроков →','Compare players →'),'link')+'</div><div class="cards">'+P.map(card).join('')+'</div><div class="dashboard"><div class="block"><div class="row between"><h2>'+T('Последние матчи','Recent matches')+'</h2>'+(ms.length>5?btn('allGames=!allGames;draw()',allGames?T('Свернуть','Show less'):T('Все матчи','All matches')+' ('+ms.length+') →','link'):'')+'</div>'+history(allGames?ms:ms.slice(0,5))+'</div><div class="side">'+summaryPanel()+overview()+'</div></div>'
 }
 function sessions(list){return [...new Set(list.map(m=>m.session))].sort()}
 function profilePage(){
  let list=ms.filter(m=>m.players.includes(id)),x=sum(list,id),ss=sessions(list),attrs=T(['ADR','Баланс K−D','Ассисты','Баланс первых дуэлей','Размены','Выживаемость'],['ADR','K−D balance','Assists','Opening balance','Trades','Survival'])
- let roll=rating(id),recent=form(id),head=player()+tiles([['OVR · '+roll.count+'/20',roll.score],['P75',potential(id)],[T('Форма','Form')+' · '+recent.count+'/5',formText(recent)],[T('Сессия','Session'),'<span style="font-size:17px">'+e(ss.at(-1)||'—')+'</span>']])+ '<p>'+T('OVR — среднее первых трёх параметров. 50 — середина лобби. До 20 игр оценка предварительная. P75 — верхний квартиль матчей. Форма учитывает до пяти последних игр независимо от фильтров.','OVR averages the first three stats. 50 is lobby midpoint. Provisional below 20 games. P75 is the upper match quartile. Form uses up to five recent games regardless of filters.')+'</p>'
+ let roll=rating(id),recent=form(id),head=switches()+tiles([['OVR · '+roll.count+'/20',roll.score],['P75',potential(id)],[T('Форма','Form')+' · '+recent.count+'/5',formText(recent)],[T('Сессия','Session'),'<span style="font-size:17px">'+e(ss.at(-1)||'—')+'</span>']])+ '<p>'+T('OVR — среднее первых трёх параметров. 50 — середина лобби. До 20 игр оценка предварительная. P75 — верхний квартиль матчей. Форма учитывает до пяти последних игр независимо от фильтров.','OVR averages the first three stats. 50 is lobby midpoint. Provisional below 20 games. P75 is the upper match quartile. Form uses up to five recent games regardless of filters.')+'</p>'
  head+=formDetails(recent)
  if(!x.n)return head+empty()
  let gun=Object.keys(x).filter(k=>k.startsWith('shot/')).map(k=>[e(k.slice(5)),x[k],x['gun/'+k.slice(5)]])
@@ -93,7 +128,8 @@ function overview(){
  if(!ms.length)return ''
  let list=ms.filter(m=>m.session===ms[0].session),best=P.map(p=>[p,sum(list,p.id)]).filter(a=>a[1].n).sort((a,b)=>ov(b[1])-ov(a[1]))[0]
  if(!best)return ''
- return box('<div class="row between"><b class="tag">MVP　 /　'+e(ms[0].session)+'</b><h3>'+name(best[0].id)+'</h3><span>'+best[1].k+' K　 ·　 '+adr(best[1])+' ADR　 ·　 '+ov(best[1])+' '+T('ЗА СЕССИЮ','SESSION SCORE')+'</span></div>')
+ const [p,x]=best
+ return '<section class="block mvp"><div class="row between"><span class="tag">'+icon(7)+T('MVP СЕССИИ','SESSION MVP')+'</span><small>'+e(ms[0].session)+'</small></div><div class="row">'+btn('profile('+db.players.indexOf(p)+')',identity(p),'who')+'</div><div class="row">'+[[kd(x),'K/D'],[adr(x),'ADR'],[ov(x),T('Балл','Score')]].map(([v,k])=>'<span><b>'+v+'</b><small>'+k+'</small></span>').join('')+'</div></section>'
 }
 function breakdown(roll){
  if(!roll.n)return ''
@@ -109,7 +145,7 @@ function openMatch(j,k){mi=j;ri=k;go(2)}
 function matches(){
  if(!ms.length)return empty()
  let m=ms[mi],r=m.rounds[ri]
- return '<div class="row">'+opt(ms.map((x,i)=>[i,x.session+' · '+x.map+' · '+score(x).join(':')]),mi,'openMatch(+this.value,0)')+opt(m.rounds.map((x,i)=>[i,'R'+(i+1)+' · '+x.side+' · '+(x.win?'W':'L')]),ri,'openMatch(mi,+this.value)')+'<span class="tag">'+e(r.reason)+' · '+r.t+'</span></div>'+table(['Player','K/D/A','ADR','KAST','AWP'],m.players.map(s=>{let x=sum([m],s);return [name(s),[x.k,x.d,x.a].join('/'),adr(x),pct(x.kast,x.n),x['gun/awp']+'/'+x['shot/awp']]}))+'<div class="grid"><article><canvas width="680" height="540"></canvas><div class="row">'+btn('play()','▶ / Ⅱ')+'<input type="range" min="0" max="'+(r.end-r.t)+'" value="0" oninput="paint(+this.value)"><b id="time"></b>'+btn('heat=!heat;paint(0)',T('Зоны','Heat'))+'</div><p>'+T('Схема XY без стен, 2 кадра/с. Мята — CT, оранжевый — T. Линия показывает направление взгляда. Зоны — места смертей за матч.','XY plot without walls, 2 fps. Mint CT, orange T. Lines show aim. Heat shows deaths for the match.')+'</p></article><article><h3>'+T('Эпизоды','Events')+'</h3><div id="feed">'+r.log.map(([t,k,s,v,w])=>btn('paint('+Math.max(0,t-16)+')',(t/64).toFixed(1)+'s · '+name(s)+' '+(k==='K'?'→ '+name(v):k==='G'?'◈':'C4')+' '+e(w))).join('')+'</div></article></div>'+title(T('Разбор агента','Agent review'))+m.notes.map(n=>box('<b>'+name(n.player)+' · R'+n.round+'</b><p>'+e(en?n.en:n.ru)+'</p>')).join('')+m.sources.map(a=>'<a rel="noreferrer" href="'+e(a.url)+'">'+e(a.label)+'</a> ').join('')+title(T('Все игры','All games'))+history(ms)
+ return '<div class="row">'+opt(ms.map((x,i)=>[i,x.session+' · '+x.map+' · '+score(x).join(':')]),mi,'openMatch(+this.value,0)')+opt(m.rounds.map((x,i)=>[i,'R'+(i+1)+' · '+x.side+' · '+(x.win?'W':'L')]),ri,'openMatch(mi,+this.value)')+'<span class="tag">'+e(r.reason)+' · '+r.t+'</span></div><div class="rounds">'+m.rounds.map((q,j)=>btn('openMatch(mi,'+j+')',j+1,(q.win?'good':'bad')+(j===ri?' on':''))).join('')+'</div>'+table(['Player','K/D/A','ADR','KAST','AWP'],m.players.map(s=>{let x=sum([m],s);return [name(s),[x.k,x.d,x.a].join('/'),adr(x),pct(x.kast,x.n),x['gun/awp']+'/'+x['shot/awp']]}))+'<div class="grid"><article><canvas width="680" height="540"></canvas><div class="row">'+btn('play()','▶ / Ⅱ')+'<input type="range" min="0" max="'+(r.end-r.t)+'" value="0" oninput="paint(+this.value)"><b id="time"></b>'+btn('if(clock)play();heat=!heat;paint(0)',T('Зоны','Heat'))+'</div><p>'+T('Схема XY без стен, 2 кадра/с. Мята — CT, оранжевый — T. Линия показывает направление взгляда. Зоны — места смертей за матч.','XY plot without walls, 2 fps. Mint CT, orange T. Lines show aim. Heat shows deaths for the match.')+'</p></article><article><h3>'+T('Эпизоды','Events')+'</h3><div id="feed">'+r.log.map(([t,k,s,v,w])=>btn('heat=false;paint('+Math.max(0,t-16)+')',(t/64).toFixed(1)+'s · '+name(s)+' '+(k==='K'?'→ '+name(v):k==='G'?'◈':'C4')+' '+e(w))).join('')+'</div></article></div>'+title(T('Разбор агента','Agent review'))+m.notes.map(n=>box(btn('openMatch(mi,'+(n.round-1)+')',name(n.player)+' · R'+n.round+' ↗','link')+'<p>'+e(en?n.en:n.ru)+'</p>')).join('')+m.sources.map(a=>'<a rel="noreferrer" href="'+e(a.url)+'">'+e(a.label)+'</a> ').join('')+title(T('Все игры','All games'))+history(ms)
 }
 let heat=false,bounds
 function paint(t){
@@ -128,16 +164,37 @@ function paint(t){
  }
 }
 function play(){if(clock){clearInterval(clock);clock=null;return}heat=false;let r=ms[mi].rounds[ri],t=+$('input[type=range]').value;if(t>=r.end-r.t)t=0;clock=setInterval(()=>{paint(t+=16);if(t>=r.end-r.t)play()},250)}
+let sortColumn=6,descending=true
+function sortPlayers(i){
+ descending=sortColumn===i?!descending:true
+ sortColumn=i
+ draw()
+}
+function comparisonTable(best){
+ const headers=[T('Игрок','Player'),'R','K/D','ADR','KAST','OP / FD','OVR',T('Форма','Form'),'TOTW']
+ const rows=P.map(p=>{
+  const x=sum(ms,p.id),o=overall(p.id),f=form(p.id)
+  const values=[p.name,x.n,x.d?x.k/x.d:x.k?Infinity:null,x.damage/x.n,x.kast/x.n,x.n?x.op-x.fd:null,o,f.score,Number(p===best)]
+  const cells=[btn('profile('+db.players.indexOf(p)+')',avatar(p)+e(p.name),'who'),x.n,kd(x),adr(x),pct(x.kast,x.n),x.op+' / '+x.fd,o,formText(f),p===best?'★':'—']
+  return {values,cells}
+ })
+ rows.sort((a,b)=>{
+  const x=a.values[sortColumn],y=b.values[sortColumn],invalid=v=>v==null||Number.isNaN(v)||v==='—'
+  if(invalid(x)||invalid(y))return Number(invalid(x))-Number(invalid(y))
+  return (descending?-1:1)*(sortColumn===0?x.localeCompare(y):x-y)
+ })
+ return table(headers.map((v,i)=>btn('sortPlayers('+i+')',v+(i===sortColumn?(descending?' ↓':' ↑'):' ↕'),'sort')),rows.map(r=>r.cells))
+}
 function analysis(){
  let pairs=[]
  P.forEach((p,i)=>P.slice(i+1).forEach(q=>{let l=ms.filter(m=>[p,q].every(x=>m.players.includes(x.id)));if(l.length)pairs.push([name(p.id)+' + '+name(q.id),l.length,sum(l,p.id)['trade/'+q.id],sum(l,q.id)['trade/'+p.id]])}))
  let week=ms.filter(m=>Date.now()-Date.parse(m.session.slice(0,10))<604800000)
  let best=P.map(p=>[p,sum(week,p.id)]).filter(a=>a[1].n).sort((a,b)=>ov(b[1])-ov(a[1]))[0]
- return title(T('Сравнение','Comparison'))+table(['Player','R','K/D','ADR','KAST','OP / FD','OVR',T('Форма','Form'),'TOTW'],P.map(p=>{let x=sum(ms,p.id);return [name(p.id),x.n,kd(x),adr(x),pct(x.kast,x.n),x.op+' / '+x.fd,overall(p.id),formText(form(p.id)),best?.[0]===p?'★':'—']}))+title(T('Связки · размены за 5 секунд','Pairs · trades in 5s'))+table(['A + B','Matches','A → B','B → A'],pairs)+title(T('Реализация раундов','Round conversion'))+table(['Map','T','CT',T('После установки','Post-plant'),T('Ретейк','Retake')],[...new Set(ms.map(m=>m.map))].map(k=>{let all=ms.filter(m=>m.map===k).flatMap(m=>m.rounds);return [e(k),...['T','CT','T','CT'].map((side,i)=>{let r=all.filter(a=>a.side===side&&(i<2||a.plant));return r.filter(a=>a.win).length+'/'+r.length})]}))+opponents(ms)
+ return title(T('Сравнение','Comparison'))+comparisonTable(best?.[0])+title(T('Связки · размены за 5 секунд','Pairs · trades in 5s'))+table(['A + B','Matches','A → B','B → A'],pairs)+title(T('Реализация раундов','Round conversion'))+table(['Map','T','CT',T('После установки','Post-plant'),T('Ретейк','Retake')],[...new Set(ms.map(m=>m.map))].map(k=>{let all=ms.filter(m=>m.map===k).flatMap(m=>m.rounds);return [e(k),...['T','CT','T','CT'].map((side,i)=>{let r=all.filter(a=>a.side===side&&(i<2||a.plant));return r.filter(a=>a.win).length+'/'+r.length})]}))+opponents(ms)
 }
 function coach(){
  let list=ms.filter(m=>m.players.includes(id))
- return player()+title(T('План тренировок','Practice plan'))+(list.length?sessions(list).reverse().map(s=>{
+ return switches()+title(T('План тренировок','Practice plan'))+(list.length?sessions(list).reverse().map(s=>{
  let games=list.filter(m=>m.session===s),x=sum(games,id),prev=sum(list.filter(m=>m.session<s),id)
  return box('<h3>'+e(s)+' · '+x.n+' R</h3>'+[['badflash',T('Флешки по своим ≥2 с. Отработай пять выходов в паре с командой на разворот.','Teammates flashed ≥2s. Drill five turns with a partner.')],['ahead',T('Смерти при +2. Пересмотри отход после контакта и позицию для размена.','Deaths at +2. Review fallback angles and trade spacing.')],['fd',T('Первые смерти. Сравни два тайминга выхода с напарником.','Opening deaths. Compare two peek timings with a teammate.')]].map(([key,msg])=>'<p>'+msg+' <b>'+x[key]+'</b> · '+T('на 10 раундов','per 10 rounds')+' '+(10*x[key]/x.n).toFixed(1)+' / '+T('ранее','prior')+' '+(prev.n?(10*prev[key]/prev.n).toFixed(1):'—')+'</p>'+games.map(m=>m.rounds.map((r,j)=>r.stats[id]?.[key]?btn('openMatch('+ms.indexOf(m)+','+j+')',e(m.map)+' R'+(j+1)):'').join('')).join('')).join(''))
  }).join(''):empty())
@@ -147,9 +204,9 @@ function draw(){
  clearInterval(clock);clock=null;bounds=null;heat=false
  document.documentElement.lang=en?'en':'ru'
  $('#lang').textContent=en?'RU':'EN'
- $('nav').innerHTML=tab().map((n,i)=>btn('go('+i+')',n,i===page?'on':'')).join('')
+ $('nav').innerHTML=tab().map((n,i)=>btn('go('+i+')',icon(i)+n,i===page?'on':'')).join('')
  ms=db.matches.filter(m=>(!mode||m.mode===mode)&&(!map||m.map===map)&&(!group||(group==='solo')===(m.players.length===1))&&(!period||Date.now()-Date.parse(m.session.slice(0,10))<period*86400000))
- $('main').innerHTML=(page?'<span class="tag">'+e(db.name)+' / 0'+page+'</span><h1>'+tab()[page]+'</h1>'+(page===5?'':filters()):'')+[home,profilePage,matches,analysis,coach,tactics][page]()+help()+ '<footer><small>CS2 JOURNAL　 /　 '+T('Состав 2+ · Форма за последние 5 игр · Рейтинги предварительные','Team 2+ · Last 5 games for form · Provisional ratings')+'</small>　'+guide()+'</footer>'
+ $('main').innerHTML=(page?heading(tab()[page]):'')+[home,profilePage,matches,analysis,coach,tactics][page]()+help()+ '<footer><small>CS2 JOURNAL　 /　 '+T('Состав 2+ · Форма за последние 5 игр · Рейтинги предварительные','Team 2+ · Last 5 games for form · Provisional ratings')+'</small>　'+guide()+'</footer>'
  if(page===2&&ms.length)paint(0)
 }
 $('#lang').onclick=()=>{en=!en;draw()};draw()
