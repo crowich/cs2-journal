@@ -4,7 +4,8 @@ for(const dir of ['docs',...process.argv.slice(2)]){
  const html=fs.readFileSync(dir+'/index.html','utf8')
  const script=html.match(/<script>(.*?)<\/script>/gs).map(s=>s.slice(8,-9)).join('\n')
  const elems={},canvas=new Proxy({},{get:()=>()=>{}})
- global.document={documentElement:{},querySelector:s=>elems[s]??={getContext:()=>canvas}}
+ const element=()=>({getContext:()=>canvas,style:{},classList:{add(){},remove(){},toggle(){}}})
+ global.document={documentElement:{},createElement:element,querySelector:s=>elems[s]??=element()}
  global.scrollTo=()=>{}
  eval(script+`
  for(en of [true,false]){
@@ -24,6 +25,14 @@ for(const dir of ['docs',...process.argv.slice(2)]){
  if(ms.length){
   openMatch(0,0)
   if(!$('main').innerHTML.includes('class="rounds"'))throw Error('Round selection')
+  for(const game of ms)for(const r of game.rounds){
+   for(const [start,end] of r.effects||[])if(start<0||start>end||end>duration(r))throw Error('Effect time')
+   for(const [t,k,,v] of r.log)if(k==='K'&&snapshot(r,t).has(v))throw Error('Death sync')
+  }
+  paint(duration(current())+100)
+  if(nowTick!==duration(current()))throw Error('End seek')
+  paint(-100)
+  if(nowTick!==0)throw Error('Start seek')
   map=ms[0].map
   resetFilters()
   if(ms.length!==db.matches.length)throw Error('Reset filters')
