@@ -166,6 +166,8 @@ for i,row in ends.iterrows():
         s,v=tag(x.attacker_steamid),tag(x.user_steamid)
         if s in stats:
             stats[s]['self' if s==v else 'ally' if x.user_team_num==x.attacker_team_num else 'enemy']+=1
+            if x.blind_duration>=2 and v in parties and parties[s]!=parties[v]:
+                stats[s]['goodflash']+=1
             if x.blind_duration>=2 and x.user_team_num==x.attacker_team_num and s!=v:
                 stats[s]['badflash']+=1
                 if s in allies:rd.setdefault('teamFlashes',[]).append([int(x.tick)-t,s,round(float(x.blind_duration),2)])
@@ -176,7 +178,7 @@ for i,row in ends.iterrows():
         z['win']=int(rd['win'])
     for s,z in stats.items():
         total=res.setdefault('lobby',{}).setdefault(s,collections.Counter())
-        total.update({key:z[key] for key in ('n','k','d','damage','a','op','fd','tr','survive')})
+        total.update({key:z[key] for key in ('n','k','d','damage','a','op','fd','tr','survive','multi','ud','goodflash','badflash')})
     rd['stats']={s:stats[s] for s in allies}
     rd['log'].sort(key=lambda y:y[0])
 path=a.out/(mid+'.json')

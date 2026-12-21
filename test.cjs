@@ -50,22 +50,30 @@ for(const dir of ['docs',...process.argv.slice(2)]){
  db.opponents={}
  if(sampleScore!==rating(P[0].id).score)throw Error('External data affected rating')
  let seq=0
- const line=(damage,n=10)=>({n,damage,k:0,d:0,a:0,op:0,fd:0,tr:0,survive:n})
+ const line=(damage,n=10)=>({n,damage,multi:0,ud:0,goodflash:0,badflash:0,k:0,d:0,a:0,op:0,fd:0,tr:0,survive:n})
  const game=(damage=500)=>({id:++seq,session:'2026-12-20',players:['a'],rounds:Array(10),lobby:{a:line(damage),P1:line(250,5),P2:line(999,4)}})
  const twenty=Array.from({length:20},()=>game())
  const mix=[twenty[0],...twenty,game(0)]
  const result=rating('a',undefined,mix)
  if(result.count!==20||result.score!==50||result.pot!==50||result.attributes.some(v=>v!==50)||rating('z',undefined,mix).score!=='—')throw Error('Window or ties')
- const single=game(501)
- if(rating('a',undefined,[single]).score!==67||rating('a',undefined,[single]).pot!=='—')throw Error('Damage or P75')
- if(rating('a',undefined,[single,...twenty]).attributes[0]!==52)throw Error('New match ignored')
+ const single=game(1500)
+ if(rating('a',undefined,[single]).score!==60||rating('a',undefined,[single]).pot!=='—')throw Error('Damage or P75')
+ if(rating('a',undefined,[single,...twenty]).attributes[1]!==53)throw Error('New match ignored')
  Object.assign(single.lobby.a,{tr:4,op:5,survive:5})
- if(rating('a',undefined,[single]).score!==67)throw Error('Extra credit')
+ if(rating('a',undefined,[single]).score!==68)throw Error('Trades, opening and survival')
  single.lobby.a.n=4
  if(rating('a',undefined,[single]).count)throw Error('Short appearance')
- const win=game(700),loss=game(0)
- Object.assign(win.lobby.a,{k:1,a:1})
- Object.assign(loss.lobby.P1,{k:1,a:1})
+ const win=game(1000),loss=game(0)
+ const top={k:10,a:3,op:2,tr:2,ud:50,goodflash:2,multi:3,damage:1000}
+ Object.assign(win.lobby.a,top)
+ Object.assign(win.lobby.P1,{damage:0,survive:0})
+ Object.assign(loss.lobby.P1,{...top,n:10,survive:10})
+ loss.lobby.a.survive=0
+ if(core([100,0,0,0,0,0,0,0])!==25||core([0,0,0,0,0,0,100,0])!==5)throw Error('Weights')
+ const util=game()
+ util.lobby.a.badflash=1
+ if(comparison(util,'a').ranks[7]!==25)throw Error('Team flash')
+ if(comparison(game(501),'a').points>=comparison(game(1500),'a').points)throw Error('Margin')
  loss.session='2026-12-19'
  const recent=[win,win,single,...twenty.slice(0,4),loss]
  if(form('a',undefined,recent).score!==56||form('a',undefined,recent).count!==5)throw Error('Five eligible games')
