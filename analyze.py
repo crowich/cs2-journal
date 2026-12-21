@@ -7,7 +7,7 @@ import pandas as pd
 cli=argparse.ArgumentParser()
 cli.add_argument('demo',type=Path)
 cli.add_argument('--order',type=int,help='Chronological position within session')
-cli.add_argument('--mode',choices=['MM','Premier','FACEIT','Wingman'],required=True)
+cli.add_argument('--mode',choices=['auto','MM','Premier','FACEIT','Wingman'],required=True)
 cli.add_argument('--session',required=True,help='YYYY-MM-DD or YYYY-MM-DD-02')
 cli.add_argument('--id',help='Stable match ID, e.g. FACEIT UUID')
 cli.add_argument('--out',type=Path,default=Path('data'))
@@ -125,9 +125,16 @@ utils={'hegrenade','incgrenade','molotov','smokegrenade','flashbang','decoy'}
 if a.order is not None:res['order']=a.order
 res['ranks']={}
 if 'rank_update' in p.list_game_events():
-    for x in event('rank_update').itertuples():
+    ranks=event('rank_update')
+    if a.mode=='auto' and 'rank_type_id' in ranks:
+        modes=set(ranks.rank_type_id.dropna())
+        if len(modes)==1:
+            res['mode']={12:'MM',7:'Wingman',11:'Premier'}.get(modes.pop(),'auto')
+    for x in ranks.itertuples():
         if str(x.user_steamid) in known:
             res['ranks'][str(x.user_steamid)]={'before':int(x.rank_old),'after':int(x.rank_new)}
+if res['mode']=='auto':
+    raise SystemExit('need_mode')
 for i,row in ends.iterrows():
     t=int(starts.tick[i]);end=int(row.tick)
     def sub(e):
@@ -301,4 +308,3 @@ for i,row in ends.iterrows():
 path=a.out/(mid+'.json')
 path.write_text(json.dumps(res,ensure_ascii=False,allow_nan=False,separators=(',',':')),'utf8')
 print(path,res['map'],known,len(res['rounds']))
-
