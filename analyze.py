@@ -1,6 +1,7 @@
 """CS2 demo -> one public, deduplicated JSON record. No network calls."""
 import argparse, datetime, hashlib, json, math, re, collections
 from pathlib import Path
+from awards import fill_mvps
 from demoparser2 import DemoParser
 import pandas as pd
 
@@ -305,6 +306,8 @@ for i,row in ends.iterrows():
     rd['stats']={s:stats[s] for s in allies}
     if hurts:rd['hurts']=hurts
     rd['log'].sort(key=lambda y:y[0])
+if any('mvp' not in r for r in res['rounds']):
+    fill_mvps(p,res['rounds'])
 path=a.out/(mid+'.json')
 path.write_text(json.dumps(res,ensure_ascii=False,allow_nan=False,separators=(',',':')),'utf8')
 print(path,res['map'],known,len(res['rounds']))

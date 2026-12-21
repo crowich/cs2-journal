@@ -248,7 +248,7 @@ function matchSummary(m){
    [[T('Убийства','Kills'),kills],[T('Смерти','Deaths'),deaths],[T('Помощь','Assists'),assists],[T('Урон за раунд','Damage per round'),damage],[T('В голову','Headshots'),headshots]]
     .map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+
    '</dl></article>').join('')+'</div>'+
-  title(T('Выбрать раунд','Choose a round'))+
+  clipList(m)+title(T('Выбрать раунд','Choose a round'))+
   '<div class="round-list">'+m.rounds.map((r,j)=>btn('openMatch(mi,'+j+')','<b>'+T('Раунд ','Round ')+(j+1)+'</b><small>'+e(r.side)+' · '+fmt(duration(r))+'</small><span class="'+(r.win?'good':'bad')+'">'+resultLabel(r.win?'win':'loss')+' ›</span>','round-choice')).join('')+'</div>'+
   (notes?title(T('Разбор эпизодов','Round notes'))+notes:'')+
   (m.sources.length?'<details><summary>'+T('Источники','Sources')+'</summary>'+m.sources.map(a=>'<a rel="noreferrer" href="'+e(a.url)+'">'+e(a.label)+' ↗</a>').join(' · ')+'</details>':'')
@@ -362,7 +362,7 @@ function matches(){
  const back=reviewContext?btn('returnToCoach()',T('‹ К разбору','‹ Back to coach'),'back-link'):
   btn("matchScreen='summary';draw();scrollTo(0,0)",'‹ '+e(mapName(m.map))+' · '+score(m).join(' : '),'back-link')
  const rounds=m.rounds.map((q,j)=>'<button aria-pressed="'+(j===ri)+'" onclick="openMatch(mi,'+j+')" class="'+(q.win?'good':'bad')+(j===ri?' on':'')+'" aria-label="'+T('Раунд ','Round ')+(j+1)+' · '+resultLabel(q.win?'win':'loss')+'">'+(j+1)+'</button>').join('')
- return back+'<div class="round-heading"><h1>'+T('Раунд ','Round ')+(ri+1)+' / '+m.rounds.length+'</h1><span class="'+(r.win?'good':'bad')+'">'+e(r.side)+' · '+resultLabel(r.win?'win':'loss')+'</span></div><div class="rounds">'+rounds+'</div>'+replay(m,r)
+ return back+'<div class="round-heading"><h1>'+T('Раунд ','Round ')+(ri+1)+' / '+m.rounds.length+'</h1><span class="'+(r.win?'good':'bad')+'">'+e(r.side)+' · '+resultLabel(r.win?'win':'loss')+'</span></div><div class="rounds">'+rounds+'</div>'+clipList(m,true)+replay(m,r)
 }
 let heat=false,board=null,speed=1,nowTick=0,selected='',showNames=true,lastFeed=-1,continuous=false
 const current=()=>ms[mi].rounds[ri],duration=r=>r.end-r.t
@@ -372,7 +372,82 @@ const members=r=>Object.keys(r.teams).sort((a,b)=>r.teams[b]-r.teams[a]||a.local
 const eventName=([t,k,s,v,w])=>k==='K'?name(s)+' → '+name(v):k==='G'?name(s):k==='C4'?T('Установка C4','Bomb planted'):k==='DEF'?T('C4 обезврежена','Bomb defused'):T('Взрыв C4','C4 exploded')
 function lineup(r){
  const ids=members(r)
- return [3,2].map(n=>'<section style="--side:'+teamColor(n)+'"><div class="row between"><b>'+(n===3?'CT':'T')+'</b><small id="live'+n+'"></small></div>'+ids.map((s,i)=>r.teams[s]!==n?'':btn('trackPlayer('+i+')','<span class="num">'+(i+1)+'</span><span class="info"><strong>'+name(s)+'</strong><small id="gun'+i+'"></small><span class="health"><i id="hp'+i+'"></i></span></span><b id="val'+i+'"></b>','unit unit'+i)).join('')+'</section>').join('')
+ return [3,2].map(n=>'<section style="--side:'+teamColor(n)+'"><div class="row between"><b>'+(n===3?'CT':'T')+'</b><small id="live'+n+'"></small></div>'+ids.map((s,i)=>r.teams[s]!==n?'':btn('trackPlayer('+i+')','<span class="num">'+(i+1)+'</span><span class="info"><strong>'+(r.mvp?.[1]===s?'<em class="award-star" title="MVP">★ </em>':'')+name(s)+'</strong><small id="gun'+i+'"></small><span class="health"><i id="hp'+i+'"></i></span></span><b id="val'+i+'"></b>','unit unit'+i)).join('')+'</section>').join('')
+}
+function highlights(m){
+ const clips=[]
+ m.rounds.forEach((r,j)=>{
+  for(const [i,s] of m.players.entries()){
+   const z=r.stats[s]
+   if(!z)continue
+   const kills=r.log.filter(([,kind,k,v])=>kind==='K'&&k===s&&r.teams[v]&&r.teams[v]!==r.teams[s])
+   const mvp=r.mvp?.[1]===s
+   const clutch=z.clutchwin&&z.opp>=2
+   if(!mvp&&!clutch&&kills.length<2)continue
+   const tags=[]
+   if(mvp)tags.push('★ MVP')
+   if(clutch)tags.push('1v'+z.opp)
+   if(kills.length>=2)tags.push(kills.length===5?'ACE':kills.length+'K')
+   const action=kills[0]||r.log.find(a=>a[2]===s&&['C4','DEF'].includes(a[1]))
+   clips.push({j,i,t:action?.[0]??duration(r),tags,rank:10*Number(mvp)+5*Number(!!clutch)+kills.length})
+  }
+ })
+ return clips.sort((a,b)=>b.rank-a.rank||a.j-b.j)
+}
+function clipList(m,compact=false){
+ const clips=highlights(m)
+ if(!clips.length)return ''
+ const cards=clips.map(({j,i,t,tags})=>btn('playClip('+j+','+i+','+t+')',
+  '<b>'+tags.join(' · ')+'</b><strong>'+name(m.players[i])+'</strong><small>▶ '+T('Раунд ','Round ')+(j+1)+' · '+fmt(t)+'</small>','clip')).join('')
+ const heading=T('Хайлайты команды','Team highlights')+' · '+clips.length
+ const rail='<div class="clip-rail" tabindex="0" aria-label="'+e(heading)+'">'+cards+'</div>'
+ return compact?'<details class="clip-drawer"><summary>'+heading+'</summary>'+rail+'</details>':title(heading)+rail
+}
+window.addEventListener('resize',()=>{
+ if(!manualFeed&&page===2&&matchScreen==='replay'&&$('#feed'))centerEvent(lastFeed)
+})
+function playClip(j,i,t){
+ heightMode=0
+ const s=ms[mi].players[i]
+ openMatch(mi,j,()=>{
+  selected=s
+  speed=1
+  $('.playbar select').value='1'
+  seek(Math.max(0,t-256))
+  $('.center').scrollIntoView({block:'center'})
+  play()
+ })
+}
+let killsOnly=false,manualFeed=false
+function timeline(r){
+ return '<div class="timeline"><div class="feed-head"><h3>'+T('События','Events')+'</h3>'+
+ '<button id="kill-filter" aria-pressed="'+killsOnly+'" onclick="filterFeed()">'+T('Убийства','Kills')+'</button>'+
+ '<button id="follow" aria-pressed="true" onclick="followFeed(!manualFeed)">'+T('Авто','Auto')+'</button></div>'+
+ '<div id="feed" onwheel="followFeed(true)" ontouchmove="followFeed(true)" onpointerdown="if(event.target===this)followFeed(true)">'+
+ r.log.map((a,i)=>'<button class="event'+i+(a[1]==='K'?' frag':' utility')+(ms[mi].players.includes(a[2])?' squad':'')+'" onclick="followFeed(false);seek('+a[0]+')"><small>'+fmt(a[0])+'</small> '+eventName(a)+(a[4]?'<span>'+e(a[4])+'</span>':'')+'</button>').join('')+
+ '<p class="empty-feed">'+T('Нет событий','No events')+'</p></div></div>'
+}
+function followFeed(manual){
+ manualFeed=manual
+ $('#follow').setAttribute('aria-pressed',String(!manual))
+ if(!manual)centerEvent(lastFeed)
+}
+function filterFeed(){
+ if(lastFeed>=0)$('.event'+lastFeed).classList.remove('on')
+ killsOnly=!killsOnly
+ $('#kill-filter').setAttribute('aria-pressed',String(killsOnly))
+ lastFeed=-2
+ manualFeed=false
+ $('#follow').setAttribute('aria-pressed','true')
+ paint(nowTick)
+}
+function centerEvent(idx){
+ const feed=$('#feed'),el=idx>=0?$('.event'+idx):null
+ if(!feed?.scrollTo)return
+ const horizontal=feed.scrollWidth>feed.clientWidth+1
+ const top=el&&!horizontal?el.offsetTop+(el.offsetHeight-feed.clientHeight)/2:0
+ const left=el&&horizontal?el.offsetLeft+(el.offsetWidth-feed.clientWidth)/2:0
+ feed.scrollTo({top:Math.max(0,top),left:Math.max(0,left),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
 }
 function replay(m,r){
  if(heightMode>bands(m.map).length+1)heightMode=0
@@ -381,7 +456,7 @@ function replay(m,r){
  '<div class="playbar"><div class="rail"><input aria-label="'+T('Время раунда','Round time')+'" type="range" min="0" max="'+duration(r)+'" value="0" oninput="seek(+this.value)">'+r.log.map(([t,k])=>k==='K'||k==='C4'?'<i style="left:'+100*t/duration(r)+'%;background:'+(k==='K'?'#ff8b89':'#ffde68')+'"></i>':'').join('')+'</div>'+
  '<div class="row between"><div class="row">'+btn('seek(nowTick-320)','−5s')+'<button id="toggle" onclick="play()">▶</button>'+btn('seek(nowTick+320)','+5s')+'</div>'+
  opt([.25,.5,1,2,4,8].map(v=>[v,v+'×']),speed,'speed=+this.value')+'<small id="elapsed"></small></div></div></div>'+
- '<div class="timeline"><h3>'+T('События','Events')+'</h3><div id="feed">'+r.log.map((a,i)=>'<button class="event'+i+'" onclick="seek('+a[0]+')"><small>'+fmt(a[0])+'</small> '+eventName(a)+(a[4]?'<span>'+e(a[4])+'</span>':'')+'</button>').join('')+'</div></div></div>'+
+ timeline(r)+'</div>'+
  '<div class="tools row">'+btn('showNames=!showNames;this.classList.toggle("on");paint(nowTick)',T('Ники','Names'),showNames?'on':'')+'<button id="heat" onclick="toggleHeat()">'+T('Карта смертей','Deaths')+'</button>'+btn('continuous=!continuous;this.classList.toggle("on")',T('Автопереход','Auto-next'),continuous?'on':'')+btn('wideView()',T('Развернуть ⛶','Expand ⛶'))+'<small>'+T('Пробел — пауза · ← → пять секунд','Space to pause · ← → five seconds')+'</small></div></div>'+radarForm(m)+
  '<p class="caption">'+T('Новые матчи — шаг 0,125 с, старые — 0,5 с. Пунктир — прицел, точка — выстрел, кольцо — ослепление, пунктирный круг — прыжок, число — урон, пунктирная дуга — полёт гранаты. Радиусы эффектов условные. Выбери игрока для подсветки.','New matches use 0.125 s steps, old ones 0.5 s. Dashed line — scoped, dot — firing, ring — flashed, dashed circle — airborne, number — damage, dashed arc — grenade path. Effect radii are approximate. Select a player to highlight.')+'</p>'
 }
@@ -617,12 +692,13 @@ function paint(t){
   $('.unit'+i).className='unit unit'+i+(!hp?' dead':'')+(selected===s?' chosen':'')
  })
  for(const n of [2,3])put('#live'+n,ids.filter(s=>alive.has(s)&&r.teams[s]===n).length+' / '+ids.filter(s=>r.teams[s]===n).length)
- const idx=r.log.findLastIndex(a=>a[0]<=t)
+ const idx=r.log.findLastIndex(a=>a[0]<=t&&(!killsOnly||a[1]==='K'))
  if(lastFeed!==idx){
   if(lastFeed>=0)$('.event'+lastFeed).classList.remove('on')
   lastFeed=idx
   const el=$('.event'+idx)
-  if(el){el.classList.add('on');$('#feed').scrollTop=el.offsetTop-70}else $('#feed').scrollTop=0
+  if(el)el.classList.add('on')
+  if(!manualFeed)centerEvent(idx)
  }
  const done=t===duration(r),planted=r.log.find(a=>a[1]==='C4'&&a[0]<=t)
  const result=r.log.find(a=>['DEF','BOOM'].includes(a[1])&&a[0]<=t)
@@ -992,7 +1068,7 @@ function tactics(){return '<div class="grid">'+[...db.tactics,...[['Mirage · T'
 const revealIO=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(es=>{for(const x of es)if(x.isIntersecting){x.target.classList.add('is-visible');revealIO.unobserve(x.target)}},{rootMargin:'0px 0px -32px 0px'}):null
 function draw(){
  if(page!==2)reviewContext=null
- stopPlay();board=null;heat=false;selected="";lastFeed=-1
+ stopPlay();board=null;heat=false;selected="";lastFeed=-1;manualFeed=false
  document.documentElement.lang=en?'en':'ru'
  $('#lang').textContent=en?'RU':'EN'
  $('nav').innerHTML=tab().map((n,i)=>i===1?'':btn('go('+i+')',n,(i===page||i===0&&page===1)?'on':'')).join('')

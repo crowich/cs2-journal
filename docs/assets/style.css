@@ -596,3 +596,37 @@ main:has(.journal-game, .match-summary, .round-heading) { max-width:1200px; }
  .duel-row b { font-size:19px; }
  .duel-label small { font-size:11px; }
 }
+
+/* Replay events occupy the available space, independent of the number of rows. */
+.timeline{min-width:0}
+.feed-head{display:flex;align-items:center;gap:6px;margin-bottom:9px}
+.feed-head h3{margin:0 auto 0 0;font-size:16px;letter-spacing:.02em}
+.feed-head button{padding:6px 8px;font-size:12px;border:1px solid var(--hairline);border-radius:5px;color:var(--muted)}
+.feed-head button[aria-pressed=true]{color:#ff986e;border-color:#a44d30;background:#372018}
+.timeline #feed{min-height:0;overscroll-behavior:contain;overflow-anchor:none;scrollbar-color:#794832 transparent}
+.timeline #feed button{overflow-wrap:anywhere;transition:background .22s,border-color .22s}
+.timeline #feed button.squad.frag{box-shadow:inset 3px 0 var(--accent)}
+.timeline #feed button.on{background:#50291c}
+.timeline #feed button.on small{color:#ffb492}
+#kill-filter[aria-pressed=true]{color:#fff}
+.timeline:has(#kill-filter[aria-pressed=true]) #feed button.utility,.empty-feed{display:none}
+#feed:not(:has(button)) .empty-feed,.timeline:has(#kill-filter[aria-pressed=true]) #feed:not(:has(.frag)) .empty-feed{display:block}
+@media(min-width:1051px){.timeline{contain:size}.timeline #feed{overflow-x:hidden;overflow-y:auto}}
+@media(max-width:1050px){
+ .timeline #feed{display:flex;gap:6px;height:76px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-y:auto}
+ .timeline #feed button{flex:0 0 auto;margin:0;height:62px;padding:8px 12px}
+ .timeline #feed button span{margin-left:0}
+}
+@media(max-width:730px){.pitch .timeline{order:-1}}
+.clip-drawer{margin-top:14px}
+.clip-drawer summary{color:#ff9162;font-weight:650;cursor:pointer;padding:7px 0}
+.clip-rail{display:flex;gap:9px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#85432c transparent;padding:4px 0 10px;scroll-snap-type:x proximity}
+.clip-rail .clip{flex:0 0 164px;text-align:left;display:grid;gap:4px;padding:13px 15px;scroll-snap-align:start;border:1px solid #43342e;border-radius:6px;background:linear-gradient(115deg,#34221c,#19191b 80%)}
+.clip-rail .clip:hover{border-color:var(--accent)}
+.clip b{color:#ff9564;font:700 17px var(--display)}
+.clip strong{font-size:18px}
+.clip small{font-size:12px;color:#dad2ce}
+@media(prefers-reduced-motion:reduce){.timeline #feed button{transition:none}}
+
+.award-star{font-style:normal;color:#ffd567}
+.clip-rail:focus-visible{outline:2px solid var(--accent)}

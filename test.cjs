@@ -24,6 +24,18 @@ for(const dir of ['docs',...process.argv.slice(2)]){
    if(png.readUInt32BE(16)!==1024||png.readUInt32BE(20)!==1024)throw Error(key)
   }
  }
+ if(typeof highlights==='function'){
+  const demo=db.matches.find(m=>m.id==='3860902542263189921')
+  if(demo){
+   const clips=highlights(demo)
+   const awards=clips.filter(x=>x.tags.includes('★ MVP')).map(x=>x.j+1).sort((a,b)=>a-b)
+   if(awards.join(',')!=='10,11,17'||clips.some(x=>x.j===12))throw Error('Anubis highlights')
+  }
+  for(const game of db.matches)for(const clip of highlights(game)){
+   const r=game.rounds[clip.j]
+   if(!r.stats[game.players[clip.i]]||clip.t<0||clip.t>duration(r))throw Error('Clip range')
+  }
+ }
  for(en of [true,false]){
   for(let p=0;p<6;p++){
     go(p)
