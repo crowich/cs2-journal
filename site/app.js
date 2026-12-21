@@ -3,21 +3,37 @@ let en=false,page=0,id=P[0].id,mode='',group='',map='',mi=0,ri=0,clock,ms=[],D=[
 const tab=()=>T(['Обзор','Игроки','Матчи','Аналитика','Тренер','Тактики'],['Overview','Players','Matches','Analysis','Coach','Playbook'])
 const btn=(a,b,c='')=>'<button class="'+c+'" onclick="'+a+'">'+b+'</button>',go=n=>{page=n;draw();scrollTo(0,0)},profile=i=>{id=db.players[i].id;go(1)},opt=(items,v,action)=>'<select onchange="'+action+'">'+items.map(([a,b])=>'<option value="'+e(a)+'" '+(String(a)===String(v)?'selected':'')+'>'+e(b)+'</option>').join('')+'</select>',player=()=>opt(P.map(p=>[p.id,p.name]),id,'id=this.value;draw()')
 const title=x=>'<h2>'+x+'</h2>',box=x=>'<div class="panel">'+x+'</div>',tiles=xs=>'<div class="tiles">'+xs.map(([a,b])=>'<div class="tile"><p>'+a+'</p><b>'+b+'</b></div>').join('')+'</div>',table=(h,rs)=>box('<table><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+rs.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</table>'),empty=()=>box('<h3>'+T('Пока нет матчей','No matches yet')+'</h3><p>'+T('Измените фильтры или добавьте демку через агента.','Change filters or add a demo through your agent.')+'</p>'+guide()),guide=()=>'<a href="https://github.com/crowich/cs2-journal#readme">'+T('Как добавить матч ↗','How to add matches ↗')+'</a>'
-const sum=(list,s)=>{let x={};for(let m of list)for(let r of m.rounds)for(let [k,v] of Object.entries(r.stats[s]||{}))x[k]=(x[k]||0)+v;return new Proxy(x,{get:(o,k)=>o[k]||0})}
-const weights=[.22,.2,.16,.12,.14,.16],round=Math.round,cap=v=>Math.min(99,Math.max(1,round(v))),rates=x=>[50+35*x.k/x.n,45+.35*x.damage/x.n,65+130*(x.op-x.fd)/x.n,50+70*x.multi/x.n,50+65*x.survive/x.n,50+85*(x.a+x.tr)/x.n].map(cap),ov=(x,g=0)=>x.n?cap(rates(x).reduce((a,v,i)=>a+(v+g*Math.max(0,90-v))*weights[i],0)):'—',kd=x=>x.d?(x.k/x.d).toFixed(2):x.k?'∞':'—',pct=(a,b)=>b?round(a/b*100)+'%':'—',adr=x=>x.n?(x.damage/x.n).toFixed(1):'—'
+const sum=(list,s)=>{let x={};for(let m of list)for(let r of m.rounds)for(let [k,v] of Object.entries(r.stats[s]||{}))x[k]=(x[k]||0)+v;return new Proxy(x,{get:(o,k)=>k==='formScore'?rating(s,'9999',list,Infinity).score:o[k]||0})}
+const round=Math.round,ov=x=>x.formScore,kd=x=>x.d?(x.k/x.d).toFixed(2):x.k?'∞':'—',pct=(a,b)=>b?round(a/b*100)+'%':'—',adr=x=>x.n?(x.damage/x.n).toFixed(1):'—'
 // db.matches ordered by session and match order, newest first. External data never enters this calculation.
-function rating(s,until='9999',games=db.matches){
- const list=games.filter(m=>m.session<=until&&m.players.includes(s)&&m.rounds.some(r=>r.stats[s]?.n)).slice(0,20)
- if(!list.length)return {score:'—',pot:'—',count:0,n:0,attributes:[]}
- let n=0,total=0,points=[0,0,0,0,0,0]
- for(const m of list){
-  const x=sum([m],s),weight=Math.min(x.n,20)
-  n+=x.n;total+=weight
-  rates(x).forEach((v,i)=>points[i]+=v*weight)
+const metrics=x=>[x.damage,x.k-x.d,x.a,x.op-x.fd,x.tr,x.survive]
+const core=v=>(v[0]+v[1]+v[2])/3
+const grade=v=>Math.min(99,round(v))
+function comparison(m,s){
+ const x=m.lobby?.[s], eligible=y=>y&&y.n>0&&2*y.n>=m.rounds.length
+ if(!eligible(x))return null
+ const others=Object.entries(m.lobby).filter(([id,y])=>id!==s&&eligible(y)).map(([,y])=>y)
+ if(!others.length)return null
+ // Cross products keep equal rates tied even with unequal round counts.
+ const ranks=metrics(x).map((value,i)=>50+50*others.reduce((a,y)=>
+  a+Math.sign(value*y.n-metrics(y)[i]*x.n),0)/others.length)
+ return {m,x,ranks,points:core(ranks),peers:others.length}
+}
+function rating(s,until='9999',games=db.matches,limit=20){
+ const rows=[],seen=new Set()
+ for(const m of games){
+  if(m.session>until||!m.players.includes(s)||seen.has(m.id))continue
+  seen.add(m.id)
+  const row=comparison(m,s)
+  if(row)rows.push(row)
+  if(rows.length===limit)break
  }
- const attributes=points.map(v=>cap(v/total))
- const score=cap(attributes.reduce((a,v,i)=>a+v*weights[i],0))
- return {score,pot:cap(score+.4*Math.max(0,90-score)),count:list.length,n,attributes}
+ const count=rows.length,n=rows.reduce((a,r)=>a+r.x.n,0)
+ if(!n)return {score:'—',pot:'—',count,n,attributes:[],rows}
+ const means=rows[0].ranks.map((_,i)=>rows.reduce((a,r)=>a+r.ranks[i]*r.x.n,0)/n)
+ const ordered=rows.map(r=>r.points).sort((a,b)=>a-b)
+ const pot=count>=4?grade(ordered[Math.ceil(.75*count)-1]):'—'
+ return {score:grade(core(means)),pot,count,n,attributes:means.map(grade),rows}
 }
 const overall=s=>rating(s).score,potential=s=>rating(s).pot
 function sessionStats(s){
@@ -34,7 +50,7 @@ function opponents(list){
 }
 function card(p,i){
  let x=sessionStats(p.id),o=overall(p.id),c=colors[i%6],blank=!p.id
- return '<button class="card '+(blank?'vacant':'')+'" style="--c:'+c+'" '+(blank?'disabled':'onclick="profile('+i+')"')+'><div class="row between"><small>0'+(i+1)+'</small><small>'+e(p.role)+'</small></div><div class="badge">'+(blank?'+':p.avatar?'<img alt="" src="'+e(p.avatar)+'">':e(p.name.slice(0,2).toUpperCase()))+'</div><strong>'+e(p.name||T('Свободно','Open slot'))+'</strong><small>'+(blank?(p.role==='SUB'?T('Запас','Reserve'):T('Основа','Starter')):'OVR '+o+' · POT '+potential(p.id)+'<br><b class="good">'+T('ФОРМА','FORM')+' '+ov(x)+'</b><br>'+rating(p.id).count+'/20 '+T('ДЕМО','DEMOS'))+'</small></button>'
+ return '<button class="card '+(blank?'vacant':'')+'" style="--c:'+c+'" '+(blank?'disabled':'onclick="profile('+i+')"')+'><div class="row between"><small>0'+(i+1)+'</small><small>'+e(p.role)+'</small></div><div class="badge">'+(blank?'+':p.avatar?'<img alt="" src="'+e(p.avatar)+'">':e(p.name.slice(0,2).toUpperCase()))+'</div><strong>'+e(p.name||T('Свободно','Open slot'))+'</strong><small>'+(blank?(p.role==='SUB'?T('Запас','Reserve'):T('Основа','Starter')):'OVR '+o+' · P75 '+potential(p.id)+'<br><b class="good">'+T('ФОРМА','FORM')+' '+ov(x)+'</b><br>'+rating(p.id).count+'/20 '+T('ДЕМО','DEMOS'))+'</small></button>'
 }
 function filters(){
  return '<div class="row filters">'+opt([['',T('Все режимы','All modes')],...['FACEIT','Premier','MM','Wingman'].map(x=>[x,x])],mode,'mode=this.value;mi=ri=0;draw()')+opt([['',T('Все группы','All parties')],['solo','Solo'],['stack',T('Команда 2+','Team 2+')]],group,'group=this.value;mi=ri=0;draw()')+opt([['',T('Все карты','All maps')],...[...new Set(db.matches.map(m=>m.map))].map(x=>[x,x])],map,'map=this.value;mi=ri=0;draw()')+opt([[0,T('Всё время','All time')],[1,T('День','Day')],[7,T('Неделя','Week')],[30,T('30 дней','30 days')]],period,'period=+this.value;mi=ri=0;draw()')+'</div>'
@@ -47,12 +63,12 @@ function home(){
 }
 function sessions(list){return [...new Set(list.map(m=>m.session))].sort()}
 function profilePage(){
- let list=ms.filter(m=>m.players.includes(id)),x=sum(list,id),ss=sessions(list),attrs=T(['Фраги','Урон','Опенинги','Мультикиллы','Выживаемость','Поддержка'],['Kills','Damage','Openings','Multikills','Survival','Support'])
- let roll=rating(id),head=player()+tiles([['OVR · '+roll.count+'/20',roll.score],['POT',potential(id)],[T('Форма','Form'),ov(sessionStats(id))],[T('Сессия','Session'),'<span style="font-size:17px">'+e(ss.at(-1)||'—')+'</span>']])+ '<p>'+T('Рейтинг по последним демкам игрока. Фильтры меняют форму и статистику ниже.','Rating uses the latest player demos. Filters affect form and the stats below.')+'</p>'
+ let list=ms.filter(m=>m.players.includes(id)),x=sum(list,id),ss=sessions(list),attrs=T(['ADR','Баланс K−D','Ассисты','Баланс первых дуэлей','Размены','Выживаемость'],['ADR','K−D balance','Assists','Opening balance','Trades','Survival'])
+ let roll=rating(id),head=player()+tiles([['OVR · '+roll.count+'/20',roll.score],['P75',potential(id)],[T('Форма','Form'),ov(sessionStats(id))],[T('Сессия','Session'),'<span style="font-size:17px">'+e(ss.at(-1)||'—')+'</span>']])+ '<p>'+T('OVR — среднее первых трёх параметров. 50 — середина лобби. До 20 игр оценка предварительная. P75 — верхний квартиль матчей. Фильтры меняют форму и статистику ниже.','OVR averages the first three stats. 50 is lobby midpoint. Provisional below 20 games. P75 is the upper match quartile. Filters affect form and the stats below.')+'</p>'
  if(!x.n)return head+empty()
  let gun=Object.keys(x).filter(k=>k.startsWith('shot/')).map(k=>[e(k.slice(5)),x[k],x['gun/'+k.slice(5)]])
  let hist=ss.map(s=>{let y=sum(list.filter(m=>m.session===s),id);let z=rating(id,s);return [e(s),ov(y),z.score,...z.attributes]})
- return head+'<div class="grid"><article><h3>'+name(id)+' · '+(overall(id)>=95?'Icon':overall(id)>=85?'Elite':overall(id)>=75?'Gold':overall(id)>=65?'Silver':'Bronze')+'</h3><p>'+roll.n+' '+T('раундов в OVR','OVR rounds')+' · '+roll.count+'/20'+'</p>'+roll.attributes.map((v,i)=>attrs[i]+'　<b>'+v+'</b><div class="bar"><div style="width:'+v+'%"></div></div>').join('')+'</article><article><h3>'+T('Механика','Mechanics')+'</h3>'+[['K / D / A',[x.k,x.d,x.a].join(' / ')],['HS',pct(x.hs,x.k)],['KAST',pct(x.kast,x.n)],['Opening',x.op+' / '+x.fd],[T('Выстрелы на скорости >80','Shots at speed >80'),pct(x.moving,x.shots)],[T('Переводы за ≤2 с','Switches ≤2 s'),x.switch],[T('Средний угол','Mean yaw change'),x.switch?round(x.angle/x.switch)+'°':'—'],[T('Между попаданиями','Between hits'),x.switch?round(x.delay*1000/64/x.switch)+' ms':'—'],[T('Союзник при смерти','Ally at death'),x.sample?round(x.near/x.sample)+' u':'—'],[T('Рекорд фрагов','Kill record'),Math.max(...list.map(m=>sum([m],id).k))],['XP',10*x.n+20*x.win],[T('Уровень','Level'),1+Math.floor((10*x.n+20*x.win)/500)]].map(([a,b])=>'<p class="row between">'+a+'<b>'+b+'</b></p>').join('')+'</article></div>'+title(T('Динамика после сессий','After each session'))+'<div class="spark">'+hist.map(h=>'<div style="height:'+h[1]+'px">'+h[1]+'</div>').join('')+'</div>'+table(['Session',T('Форма','Form'),'OVR',...attrs],hist)+title(T('Оружие','Weapons'))+table(['Weapon',T('Выстрелы','Shots'),T('Убийства','Kills')],gun)+tiles([['Flash · '+T('враги','enemy'),x.enemy],['Flash · '+T('свои','team'),x.ally],['Flash · self',x.self],['HE + Fire',x.ud]])+extra(list,x)+history(list)+opponents(list)
+ return head+'<div class="grid"><article><h3>'+name(id)+' · '+T('Относительно лобби','Lobby comparison')+'</h3><p>'+roll.n+' '+T('раундов в OVR','OVR rounds')+' · '+roll.count+'/20'+'</p>'+roll.attributes.map((v,i)=>attrs[i]+'　<b>'+v+'</b><div class="bar"><div style="width:'+v+'%"></div></div>').join('')+'</article><article><h3>'+T('Механика','Mechanics')+'</h3>'+[['K / D / A',[x.k,x.d,x.a].join(' / ')],['HS',pct(x.hs,x.k)],['KAST',pct(x.kast,x.n)],['Opening',x.op+' / '+x.fd],[T('Выстрелы на скорости >80','Shots at speed >80'),pct(x.moving,x.shots)],[T('Переводы за ≤2 с','Switches ≤2 s'),x.switch],[T('Средний угол','Mean yaw change'),x.switch?round(x.angle/x.switch)+'°':'—'],[T('Между попаданиями','Between hits'),x.switch?round(x.delay*1000/64/x.switch)+' ms':'—'],[T('Союзник при смерти','Ally at death'),x.sample?round(x.near/x.sample)+' u':'—'],[T('Рекорд фрагов','Kill record'),Math.max(...list.map(m=>sum([m],id).k))],['XP',10*x.n+20*x.win],[T('Уровень','Level'),1+Math.floor((10*x.n+20*x.win)/500)]].map(([a,b])=>'<p class="row between">'+a+'<b>'+b+'</b></p>').join('')+'</article></div>'+breakdown(roll)+title(T('Динамика после сессий','After each session'))+'<div class="spark">'+hist.map(h=>'<div style="height:'+h[1]+'px">'+h[1]+'</div>').join('')+'</div>'+table(['Session',T('Форма','Form'),'OVR',...attrs],hist)+title(T('Оружие','Weapons'))+table(['Weapon',T('Выстрелы','Shots'),T('Убийства','Kills')],gun)+tiles([['Flash · '+T('враги','enemy'),x.enemy],['Flash · '+T('свои','team'),x.ally],['Flash · self',x.self],['HE + Fire',x.ud]])+extra(list,x)+history(list)+opponents(list)
 }
 function extra(list,x){
  let points=list.flatMap(m=>m.rounds.map((r,j)=>[m,j,r.stats[id]]).filter(a=>a[2])),cl=points.filter(a=>a[2].clutch)
@@ -69,8 +85,15 @@ function overview(){
  if(!best)return ''
  return box('<div class="row between"><b class="tag">MVP　 /　'+e(ms[0].session)+'</b><h3>'+name(best[0].id)+'</h3><span>'+best[1].k+' K　 ·　 '+adr(best[1])+' ADR　 ·　 '+ov(best[1])+' '+T('ФОРМА','FORM')+'</span></div>')
 }
+function breakdown(roll){
+ if(!roll.n)return ''
+ return title(T('Из чего сложился OVR','OVR breakdown'))+
+ '<p>'+T('Все игры окна без фильтров. В скобках — балл за матч. R — вес в раундах, N — число других игроков для сравнения.','Unfiltered rating window. Scores in brackets. R is round weight, N counts other players compared.')+'</p>'+
+ table([T('Карта','Map'),'R','N','ADR','K−D / R','A / R',T('Балл','Score')],roll.rows.map(({m,x,peers,ranks,points})=>
+ [e(m.session)+' · '+e(m.map)+' #'+(m.order??e(m.id)),x.n,peers,...metrics(x).slice(0,3).map((v,i)=>(v/x.n).toFixed(i?3:1)+' ('+grade(ranks[i])+')'),grade(points)]))
+}
 function help(){
- return '<details><summary>'+T('Как читать показатели','Reading the numbers')+'</summary><p>'+T('OVR и шесть атрибутов — последние 20 загруженных демок игрока. До 20 игр рейтинг предварительный. Вес матча — сыгранные раунды, максимум 20. Форма — выбранная сессия. POT — сценарий роста на 40% пути от OVR до 90. CSStats на баллы не влияет.','OVR and all six attributes use the last 20 uploaded demos per player. Ratings are provisional below 20 games. Each match is weighted by rounds played, capped at 20. Form uses the selected session. POT closes 40% of the gap to 90. CSStats does not affect scores.')+'</p><p>'+T('KAST учитывает размен за 5 секунд. Перевод — два попадания по разным игрокам за 2 секунды, угол измеряется по горизонтали. Первая пуля — попадание в тот же или следующий тик после паузы более 0,5 с. Время реакции и видимость из этого не следуют.','KAST uses a 5s trade window. Switches are consecutive hits on different players within 2s, measured horizontally. First-shot proxy uses hits within one tick after a pause over 0.5s. It does not measure reaction or visibility.')+'</p></details>'
+ return '<details><summary>'+T('Как читать показатели','Reading the numbers')+'</summary><p>'+T('Берём последние 20 демок, где игрок и хотя бы один другой участник сыграли минимум половину раундов каждый. Сравниваем показатели за раунд с каждым таким участником обеих команд. За лучший результат — 1, равенство — ½, худший — 0. Среднее умножаем на 100. Вес игры — раунды игрока. OVR поровну учитывает ADR, баланс убийств и смертей, ассисты. Остальные три параметра справочные. Округляем только в конце, максимум 99. Форма использует ту же формулу за последнюю выбранную сессию. P75 — балл на позиции ⌈0,75 × число игр⌉ по возрастанию, от четырёх игр. Это наблюдение, без прогноза роста. Сила лобби и роль не нормируются. CSStats на баллы не влияет.','Last 20 eligible demos. Compare per-round stats against each other eligible participant on both teams. Each must play at least half the rounds. At least one peer required. Higher earns 1, equal ½, lower 0. Average × 100, weighted across games by rounds played. OVR averages ADR, kill minus death rate and assists equally. Other metrics are descriptive. Round only at the end, capped at 99. Form uses the same method for the latest selected session. P75 is observed score at ascending rank ⌈0.75 × games⌉ from four games onward. No role, lobby strength or CSStats adjustment.')+'</p><p>'+T('KAST учитывает размен за 5 секунд. Перевод — два попадания по разным игрокам за 2 секунды, угол измеряется по горизонтали. Первая пуля — попадание в тот же или следующий тик после паузы более 0,5 с. Время реакции и видимость из этого не следуют.','KAST uses a 5s trade window. Switches are consecutive hits on different players within 2s, measured horizontally. First-shot proxy uses hits within one tick after a pause over 0.5s. It does not measure reaction or visibility.')+'</p></details>'
 }
 function openMatch(j,k){mi=j;ri=k;go(2)}
 function matches(){

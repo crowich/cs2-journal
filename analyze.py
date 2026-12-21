@@ -75,7 +75,7 @@ for i,row in ends.iterrows():
     if side is None:raise ValueError('No team at round start')
     if any(parties[s]!=side for s in known if s in parties):raise ValueError('Roster on opposite teams')
     allies=[s for s in known if s in parties]
-    stats={s:collections.Counter() for s in allies}
+    stats={s:collections.Counter() for s in parties}
     rd=dict(t=t,end=end,win=winner==side,side='T' if side==2 else 'CT',reason=row.reason,stats=stats,teams=parties,log=[],frames=[],plant=False)
     res['rounds'].append(rd)
     def log(x,kind,s,target='',item='',xy=None):
@@ -119,7 +119,7 @@ for i,row in ends.iterrows():
                     if u in stats:stats[u]['traded']=1
                     break
         assist=tag(x.assister_steamid)
-        if assist in stats:stats[assist]['a']+=1
+        if assist in stats and parties[assist]==parties[s]:stats[assist]['a']+=1
         kills.append((x.tick,s,v))
     shots={}
     hits={(tag(x.attacker_steamid),x.tick,x.weapon) for x in sub('player_hurt') if x.attacker_team_num!=x.user_team_num}
@@ -139,7 +139,7 @@ for i,row in ends.iterrows():
     for x in sub('player_hurt'):
         s,v=tag(x.attacker_steamid),tag(x.user_steamid)
         dmg=max(0,hp[v]-int(x.health));hp[v]=int(x.health)
-        if s not in stats or parties.get(v)==side:continue
+        if s not in stats or v not in parties or parties[v]==parties[s]:continue
         z=stats[s];z['damage']+=dmg
         if x.weapon in ['hegrenade','inferno']:z['ud']+=dmg;continue
         if s in last and last[s][0]!=v and 0<x.tick-last[s][1]<=128:
@@ -156,6 +156,10 @@ for i,row in ends.iterrows():
         z['kast']=int(bool(z['k'] or z['a'] or not z['d'] or z['traded']))
         z['survive']=int(not z['d'])
         z['win']=int(rd['win'])
+    for s,z in stats.items():
+        total=res.setdefault('lobby',{}).setdefault(s,collections.Counter())
+        total.update({key:z[key] for key in ('n','k','d','damage','a','op','fd','tr','survive')})
+    rd['stats']={s:stats[s] for s in allies}
     rd['log'].sort(key=lambda y:y[0])
 path=a.out/(mid+'.json')
 path.write_text(json.dumps(res,ensure_ascii=False,allow_nan=False,separators=(',',':')),'utf8')
