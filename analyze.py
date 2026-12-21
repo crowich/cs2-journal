@@ -50,7 +50,8 @@ available=set(p.list_game_events())
 for key in list(effects)+['smokegrenade_expired','inferno_expire','bomb_defused','bomb_exploded']:
     events[key]=event(key) if key in available else pd.DataFrame()
 ticks=[t for start,end in zip(starts.tick,ends.tick) for t in range(int(start),int(end)+1,32)]
-pos=p.parse_ticks(['X','Y','yaw','health','team_num','active_weapon_name'],ticks=ticks)
+pos=p.parse_ticks(['X','Y','yaw','health','team_num','active_weapon_name','Z','last_place_name'],ticks=ticks)
+pos['last_place_name']=pos.last_place_name.fillna('')
 pos['active_weapon_name']=pos.active_weapon_name.fillna('')
 pos=pos.dropna().copy()
 pos['sid']=pos.steamid.astype(str)
@@ -87,7 +88,7 @@ for i,row in ends.iterrows():
     def log(x,kind,s,target='',item='',xy=None):
         rd['log'].append([int(x.tick)-t,kind,s,target,item,xy])
     for tick,g in frames.groupby('tick'):
-        rd['frames'].append([int(tick)-t,[[tag(x.sid),round(x.X),round(x.Y),round(x.yaw),int(x.health),str(x.active_weapon_name)] for x in g.itertuples() if x.health>0]])
+        rd['frames'].append([int(tick)-t,[[tag(x.sid),round(x.X),round(x.Y),round(x.yaw),int(x.health),str(x.active_weapon_name),round(x.Z),str(x.last_place_name)] for x in g.itertuples() if x.health>0]])
     for x in sub('bomb_planted'):
         rd['plant']=True
         log(x,'C4',tag(x.user_steamid),xy=[round(x.user_X),round(x.user_Y)] if pd.notna(x.user_X) and pd.notna(x.user_Y) else None)
