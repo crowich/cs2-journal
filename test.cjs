@@ -37,6 +37,15 @@ for(const dir of ['docs',...process.argv.slice(2)]){
   resetFilters()
   if(ms.length!==db.matches.length)throw Error('Reset filters')
  }
+ for(const p of P){
+  const rows=roundEvidence(ms,p.id)
+  if(rows.length!==sum(ms,p.id).n)throw Error('Coach sample')
+  if(['T','CT'].reduce((n,side)=>n+roundEvidence(ms,p.id,side).length,0)!==rows.length)throw Error('Side split')
+  for(const topic of coachTopics(rows))for(const item of topic.items){
+   const t=topic.getTick(item)
+   if(t!=null&&(!Number.isFinite(t)||t<0||t>duration(item.r)))throw Error('Coach time')
+  }
+ }
  const sampleScore=rating(P[0].id).score
  db.opponents={}
  if(sampleScore!==rating(P[0].id).score)throw Error('External data affected rating')
