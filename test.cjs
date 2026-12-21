@@ -34,6 +34,15 @@ for(const dir of ['docs',...process.argv.slice(2)]){
  if(rating('a',undefined,[single]).score!==67)throw Error('Extra credit')
  single.lobby.a.n=4
  if(rating('a',undefined,[single]).count)throw Error('Short appearance')
+ const win=game(700),loss=game(0)
+ Object.assign(win.lobby.a,{k:1,a:1})
+ Object.assign(loss.lobby.P1,{k:1,a:1})
+ loss.session='2026-12-19'
+ const recent=[win,win,single,...twenty.slice(0,4),loss]
+ if(form('a',undefined,recent).score!==67||form('a',undefined,recent).count!==5)throw Error('Five eligible games')
+ if(form('a',undefined,[win,loss]).score!==67||form('a',loss.session,[win,loss]).score!==0)throw Error('Recency or session boundary')
+ if(form('a',undefined,[win]).score!==100||form('z',undefined,recent).score!=='—')throw Error('Form range')
+ for(const p of P)console.log(p.name,overall(p.id),formText(form(p.id)),form(p.id).count)
  for(const m of db.matches)for(const sid of m.players){
   const row=comparison(m,sid)
   if(row&&row.ranks.some(v=>!Number.isFinite(v)||v<0||v>100))throw Error('Invalid rank')
