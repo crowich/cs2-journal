@@ -2,7 +2,15 @@
 const fs=require('node:fs')
 for(const dir of ['docs',...process.argv.slice(2)]){
  const html=fs.readFileSync(dir+'/index.html','utf8')
- const script=html.match(/<script>(.*?)<\/script>/gs).map(s=>s.slice(8,-9)).join('\n')
+ let script
+ if(html.includes('src="assets/app.js"')){
+  global.window={addEventListener(){},removeEventListener(){}}
+  window.JOURNAL_REPLAYS={}
+  const replays=fs.existsSync(dir+'/replays')?fs.readdirSync(dir+'/replays').filter(f=>f.endsWith('.js')).sort():[]
+  script=fs.readFileSync(dir+'/data/index.js','utf8')+'\n'+replays.map(f=>fs.readFileSync(dir+'/replays/'+f,'utf8')).join('\n')+`
+   for(const m of window.JOURNAL_DB.matches){const b=window.JOURNAL_REPLAYS[m.id];if(b)m.rounds.forEach((r,i)=>Object.assign(r,b.rounds[i]||{}));m._replay=true}
+  `+fs.readFileSync(dir+'/assets/app.js','utf8')
+ }else script=html.match(/<script>(.*?)<\/script>/gs).map(s=>s.slice(8,-9)).join('\n')
  const elems={},canvas=new Proxy({},{get:()=>()=>{}})
  const element=()=>({getContext:()=>canvas,style:{},classList:{add(){},remove(){},toggle(){}}})
  global.document={documentElement:{},createElement:element,querySelector:s=>elems[s]??=element()}

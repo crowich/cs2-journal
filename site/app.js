@@ -1,7 +1,7 @@
-const $=s=>document.querySelector(s),P=db.players.filter(p=>p.id),T=(a,b)=>en?b:a,e=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),name=id=>e(P.find(p=>p.id===id)?.name||id),colors=['#bc9aff','#66e8cd','#94abff','#ffc787','#ee9fff','#8ebad7']
+const db=window.JOURNAL_DB,$=s=>document.querySelector(s),P=db.players.filter(p=>p.id),T=(a,b)=>en?b:a,e=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),name=id=>e(P.find(p=>p.id===id)?.name||id)
 let en=false,page=0,id=P[0].id,mode='',group='',map='',mi=0,ri=0,clock,ms=[],D=[],period=0
-const tab=()=>T(['Обзор','Игроки','Матчи','Аналитика','Тренер','Тактики'],['Overview','Players','Matches','Analysis','Coach','Playbook'])
-const btn=(a,b,c='')=>'<button class="'+c+'" onclick="'+e(a)+'">'+b+'</button>',go=n=>{page=n;draw();scrollTo(0,0)},profile=i=>{id=db.players[i].id;go(1)},opt=(items,v,action)=>'<select onchange="'+action+'">'+items.map(([a,b])=>'<option value="'+e(a)+'" '+(String(a)===String(v)?'selected':'')+'>'+e(b)+'</option>').join('')+'</select>'
+const tab=()=>T(['Состав','Игроки','Матчи','Аналитика','Тренер','Тактики'],['Roster','Players','Matches','Analysis','Coach','Playbook'])
+const btn=(a,b,c='')=>'<button class="'+c+'" onclick="'+e(a)+'">'+b+'</button>',go=n=>{matchScreen='list';page=n;draw();scrollTo(0,0)},profile=i=>{rosterSelection=P.indexOf(db.players[i]);go(0)},opt=(items,v,action)=>'<select onchange="'+action+'">'+items.map(([a,b])=>'<option value="'+e(a)+'" '+(String(a)===String(v)?'selected':'')+'>'+e(b)+'</option>').join('')+'</select>'
 const title=x=>'<h2>'+x+'</h2>',box=x=>'<div class="panel">'+x+'</div>',tiles=xs=>'<div class="tiles">'+xs.map(([a,b])=>'<div class="tile"><p>'+a+'</p><b>'+b+'</b></div>').join('')+'</div>',table=(h,rs)=>box('<table><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+rs.map(r=>'<tr>'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</table>'),empty=()=>box('<h3>'+T('Пока нет матчей','No matches yet')+'</h3><p>'+T('Измените фильтры или добавьте демку через агента.','Change filters or add a demo through your agent.')+'</p>'+guide()),guide=()=>'<a href="https://github.com/crowich/cs2-journal#readme">'+T('Как добавить матч ↗','How to add matches ↗')+'</a>'
 const sum=(list,s)=>{let x={};for(let m of list)for(let r of m.rounds)for(let [k,v] of Object.entries(r.stats[s]||{}))x[k]=(x[k]||0)+v;return new Proxy(x,{get:(o,k)=>k==='periodScore'?rating(s,'9999',list,Infinity).score:o[k]||0})}
 const round=Math.round,ov=x=>x.periodScore,kd=x=>x.d?(x.k/x.d).toFixed(2):x.k?'∞':'—',pct=(a,b)=>b?round(a/b*100)+'%':'—',adr=x=>x.n?(x.damage/x.n).toFixed(1):'—'
@@ -93,17 +93,77 @@ function plot(f,i,s){
  const line='M'+pts.join(' L')
  return '<svg class="plot" viewBox="0 0 300 65" preserveAspectRatio="none" role="img"><title>'+data.map(r=>e(r.m.map)+' '+round(r.points)).join(' → ')+'</title><defs><linearGradient id="area'+i+'" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".3"/><stop offset="1" stop-color="currentColor" stop-opacity=".02"/></linearGradient></defs><path d="'+line+' V66 H'+pts[0][0]+'Z" fill="url(#area'+i+')"/><path d="'+line+'" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>'+pts.map(([x,y],j)=>'<circle cx="'+x+'" cy="'+y+'" r="'+(j===pts.length-1?4.8:3.5)+'"/>').join('')+'</svg>'
 }
+let rosterSelection=-1
+function portrait(p,i){
+ return '<span class="roster-art" aria-hidden="true"><span>'+e(p.name.slice(0,2).toUpperCase())+'</span>'+
+ (i<4?'<i style="--portrait-x:'+i*100/3+'%"></i>':'')+'</span>'
+}
 function card(p,i){
- const f=form(p.id)
- return '<button class="card" style="--c:'+colors[i%6]+'" onclick="profile('+db.players.indexOf(p)+')"><span class="statline">'+identity(p)+'<span class="ovr">'+overall(p.id)+'<small>OVR</small></span></span><span class="statline">'+T('Форма','Form')+'<b>'+f.score+'<small> / 100</small></b></span>'+plot(f,i,p.id)+'</button>'
+ return '<button class="card" type="button" aria-expanded="'+(rosterSelection===i)+'" aria-controls="roster-profile" onclick="toggleRoster('+i+')">'+portrait(p,i)+
+ '<span class="card-label"><span><small>'+e(p.role)+'</small><strong>'+e(p.name)+'</strong></span><span class="card-rating"><small>OVR</small><b>'+overall(p.id)+'</b></span></span></button>'
+}
+function toggleRoster(i){
+ rosterSelection=rosterSelection===i?-1:i
+ if(rosterSelection>=0)id=P[i].id
+ const panel=$('#roster-profile')
+ document.querySelectorAll('.roster .card').forEach((card,j)=>card.setAttribute('aria-expanded',String(j===rosterSelection)))
+ if(rosterSelection>=0)panel.firstElementChild.innerHTML=rosterProfile()
+ panel.inert=rosterSelection<0
+ panel.classList.toggle('is-open',rosterSelection>=0)
+}
+function playerSkills(roll){
+ if(!roll.attributes.length)return []
+ const [kills,damage,opening,trades,multi,survival,assists,utility]=roll.attributes
+ return [
+  [T('Стрельба','Shooting'),round((kills+multi)/2)],
+  [T('Урон','Damage'),damage],
+  [T('Первые дуэли','Opening duels'),opening],
+  [T('Командная игра','Team play'),round((trades+assists)/2)],
+  [T('Гранаты','Utility'),utility],
+  [T('Выживаемость','Survival'),survival]
+ ]
+}
+function skillOverview(roll){
+ const skills=playerSkills(roll).sort((a,b)=>b[1]-a[1])
+ if(!skills.length)return ''
+ const bars=skills.map(([label,value])=>
+  '<div class="skill"><div>'+label+'<b>'+value+'</b></div><div class="skill-track"><i style="width:'+value+'%"></i></div></div>'
+ ).join('')
+ return '<section class="skill-section"><h2>'+T('Сильные стороны и зоны роста','Strengths and opportunities')+'</h2>'+
+  '<p>'+T('50 — середина лобби · по матчам рейтинга','50 is the lobby midpoint · rated games')+'</p>'+
+  '<div class="skills">'+bars+'</div></section>'
+}
+function rosterProfile(){
+ const p=P[rosterSelection],list=ms.filter(m=>m.players.includes(p.id))
+ const x=sum(list,p.id),f=form(p.id),roll=rating(p.id)
+ const wins=list.filter(m=>resultOf(m)==='win').length
+ const facts=[['K/D',kd(x)],['ADR',adr(x)],['HS%',pct(x.hs,x.k)],[T('Победы','Wins'),pct(wins,list.length)]]
+ let change=''
+ if(roll.count>1){
+  const previous=rating(p.id,'9999',db.matches.slice(db.matches.indexOf(roll.rows[0].m)+1))
+  const delta=roll.score-previous.score
+  change='<small class="rating-change '+(delta<0?'bad':delta>0?'good':'')+'">'+
+   (delta>0?'+':'')+delta+' '+T('за игру','last game')+'</small>'
+ }
+ const recent=list.slice(0,5).map(m=>btn('page=2;inspectMatch('+ms.indexOf(m)+')',
+  '<span>'+e(mapName(m.map))+'</span><b class="'+resultOf(m)+'">'+score(m).join(' : ')+'</b>'+icon(6),'recent-game')).join('')
+ return '<div class="roster-content"><section class="roster-hero" aria-labelledby="roster-name">'+portrait(p,rosterSelection)+
+  '<div class="roster-stats"><div class="roster-player"><h2 id="roster-name">'+e(p.name)+'</h2>'+
+  '<div class="profile-rating"><small>OVR</small><b>'+roll.score+'</b>'+change+'</div></div>'+
+  '<div class="roster-facts">'+facts.map(([label,value])=>'<div><small>'+label+'</small><b>'+value+'</b></div>').join('')+'</div>'+
+  (f.count?'<div class="roster-form"><small>'+T('Форма','Form')+' · '+formText(f)+'</small>'+plot(f,'roster',p.id)+'</div>':'')+'</div>'+
+  '<div class="recent-player"><h3>'+T('Последние матчи','Recent matches')+'</h3>'+
+  (recent||T('Нет игр по выбранным фильтрам','No games match the filters'))+'</div></section>'+
+  skillOverview(roll)+
+  '<details class="roster-details"><summary>'+T('Подробная статистика','Detailed stats')+'</summary>'+profilePage(true)+'</details></div>'
 }
 function pickMember(s){id=s;draw()}
 function switches(){
  return '<div class="switches">'+P.map(p=>btn("pickMember('"+p.id+"')",avatar(p)+e(p.name),'row '+(id===p.id?'on':''))).join('')+'<a href="https://steamcommunity.com/profiles/'+id+'" target="_blank" rel="noreferrer">Steam ↗</a></div>'
 }
-function resetFilters(){heightMode=0;mode=map=group='';period=mi=ri=0;draw()}
+function resetFilters(){resultFilter="";heightMode=0;mode=map=group='';period=mi=ri=0;draw()}
 function heading(label){
- return '<div class="heading"><div><span class="tag">'+e(db.name)+'　/　CS2</span><h1>'+label+'</h1></div>'+(page===5?'':filters())+'</div>'
+ return '<div class="heading"><div><span class="tag">'+e(db.name)+'　/　CS2</span><h1>'+label+'</h1></div>'+(page===5?'':'<details class="filter-menu"><summary>'+T('Фильтры','Filters')+((mode||group||map||period)?' · '+[mode,group,map,period].filter(Boolean).length:'')+'</summary>'+filters()+'</details>')+'</div>'
 }
 function filters(){
  return '<div class="row filters">'+opt([['',T('Все режимы','All modes')],...['FACEIT','Premier','MM','Wingman'].map(x=>[x,x])],mode,'mode=this.value;mi=ri=0;draw()')+opt([['',T('Все группы','All parties')],['solo','Solo'],['stack',T('Команда 2+','Team 2+')]],group,'group=this.value;mi=ri=0;draw()')+opt([['',T('Все карты','All maps')],...[...new Set(db.matches.map(m=>m.map))].map(x=>[x,mapName(x)])],map,'map=this.value;mi=ri=0;draw()')+opt([[0,T('Всё время','All time')],[1,T('День','Day')],[7,T('Неделя','Week')],[30,T('30 дней','30 days')]],period,'period=+this.value;mi=ri=0;draw()')+((mode||map||group||period)?btn('resetFilters()',T('Сбросить','Reset')):'')+'</div>'
@@ -118,28 +178,115 @@ function art(k){
 function history(list){
  return list.length?'<div class="block">'+list.map(m=>{
  const [a,b]=score(m),win=a>b,tie=a===b
- return btn('openMatch('+ms.indexOf(m)+',0)',art(m.map)+'<span class="meta"><strong>'+e(mapName(m.map))+'</strong><small>'+e(m.mode)+' · '+e(m.session.slice(0,10).split('-').reverse().join('.'))+'</small></span><span class="people">'+m.players.map(s=>avatar(P.find(p=>p.id===s))).join('')+'</span><span class="result '+(tie?'muted':win?'good':'bad')+'">'+a+' : '+b+'<i>'+(tie?'D':win?'W':'L')+'</i></span>'+icon(6),'game')
+ return btn('page=2;inspectMatch('+ms.indexOf(m)+')',art(m.map)+'<span class="meta"><strong>'+e(mapName(m.map))+'</strong><small>'+e(m.mode)+' · '+e(m.session.slice(0,10).split('-').reverse().join('.'))+'</small></span><span class="people">'+m.players.map(s=>avatar(P.find(p=>p.id===s))).join('')+'</span><span class="result '+(tie?'muted':win?'good':'bad')+'">'+a+' : '+b+'<i>'+(tie?'D':win?'W':'L')+'</i></span>'+icon(6),'game')
  }).join('')+'</div>':empty()
 }
-let allGames=false
+let matchScreen='list', resultFilter='', listScroll=0
+function resultOf(m){
+ const [a,b]=score(m)
+ return a>b?'win':a<b?'loss':'tie'
+}
+function resultLabel(key){
+ return {win:T('Победа','Win'),loss:T('Поражение','Loss'),tie:T('Ничья','Draw')}[key]
+}
+function matchDate(m){
+ return new Date(m.session.slice(0,10)+'T12:00:00').toLocaleDateString(en?'en-GB':'ru-RU',{day:'numeric',month:'long',year:'numeric'})
+}
+function matchList(){
+ const options=[['',T('Все','All')],['win',T('Победы','Wins')],['loss',T('Поражения','Losses')],['tie',T('Ничьи','Draws')]]
+ const tabs=options.map(([key,label])=>{
+  const count=key?ms.filter(m=>resultOf(m)===key).length:ms.length
+  if(!count&&key&&key!==resultFilter)return ''
+  return '<button aria-pressed="'+(resultFilter===key)+'" onclick="filterResults(this.value)" value="'+key+'">'+label+' <small>'+count+'</small></button>'
+ }).join('')
+ let date='',rows=''
+ for(const [index,m] of ms.entries()){
+  const result=resultOf(m)
+  if(resultFilter&&result!==resultFilter)continue
+  if(date!==matchDate(m)){
+   date=matchDate(m)
+   rows+='<h2 class="match-date">'+e(date)+'</h2>'
+  }
+  rows+=btn('inspectMatch('+index+')',art(m.map)+
+   '<span class="game-name"><strong>'+e(mapName(m.map))+'</strong><small>'+e(m.mode)+' · '+m.players.map(name).join(', ')+'</small></span>'+
+   '<span class="game-score '+result+'"><b>'+score(m).join(' : ')+'</b><small>'+resultLabel(result)+'</small></span>'+icon(6),'journal-game')
+ }
+ return '<div class="segments">'+tabs+'</div>'+(rows||'<div class="no-games">'+T('По этим фильтрам матчей нет.','No games match these filters.')+btn('resetFilters()',T('Показать все','Show all'))+'</div>')
+}
+function filterResults(value){
+ resultFilter=value
+ draw()
+}
+function inspectMatch(index){
+ listScroll=window.scrollY
+ mi=index
+ ri=heightMode=0
+ matchScreen='summary'
+ draw()
+ scrollTo(0,0)
+}
+function backToList(){
+ reviewContext=null
+ matchScreen='list'
+ draw()
+ scrollTo(0,listScroll)
+}
+function matchSummary(m){
+ const result=resultOf(m)
+ const rows=m.players.map(s=>{
+  const x=sum([m],s)
+  return [name(s),x.k,x.d,x.a,adr(x),pct(x.hs,x.k)]
+ })
+ const notes=m.notes.map(n=>btn('openMatch(mi,'+(n.round-1)+')',
+  '<b>'+name(n.player)+' · '+T('Раунд ','Round ')+n.round+' ↗</b><span>'+e(en?n.en:n.ru)+'</span>','match-note')).join('')
+ return '<section class="match-summary"><div><small>'+e(matchDate(m))+' · '+e(m.mode)+'</small><h1>'+e(mapName(m.map))+'</h1></div>'+
+  '<div class="game-score '+result+'"><b>'+score(m).join(' : ')+'</b><small>'+resultLabel(result)+'</small></div></section>'+
+  btn('openMatch(mi,0)',T('▶ Смотреть повтор','▶ Watch replay'),'watch')+
+  title(T('Игроки команды','Team players'))+
+  '<div class="match-players">'+rows.map(([player,kills,deaths,assists,damage,headshots])=>
+   '<article><strong>'+player+'</strong><dl>'+
+   [[T('Убийства','Kills'),kills],[T('Смерти','Deaths'),deaths],[T('Помощь','Assists'),assists],[T('Урон за раунд','Damage per round'),damage],[T('В голову','Headshots'),headshots]]
+    .map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+
+   '</dl></article>').join('')+'</div>'+
+  title(T('Выбрать раунд','Choose a round'))+
+  '<div class="round-list">'+m.rounds.map((r,j)=>btn('openMatch(mi,'+j+')','<b>'+T('Раунд ','Round ')+(j+1)+'</b><small>'+e(r.side)+' · '+fmt(duration(r))+'</small><span class="'+(r.win?'good':'bad')+'">'+resultLabel(r.win?'win':'loss')+' ›</span>','round-choice')).join('')+'</div>'+
+  (notes?title(T('Разбор эпизодов','Round notes'))+notes:'')+
+  (m.sources.length?'<details><summary>'+T('Источники','Sources')+'</summary>'+m.sources.map(a=>'<a rel="noreferrer" href="'+e(a.url)+'">'+e(a.label)+' ↗</a>').join(' · ')+'</details>':'')
+}
 function summaryPanel(){
  const games=ms.length,w=ms.filter(m=>score(m)[0]>score(m)[1]).length,l=ms.filter(m=>score(m)[0]<score(m)[1]).length
- const palette=['#53dfb1','#ff8494','#83859c']
+ const palette=['#84dfbe','#ff6036','#515257']
  const ring=games?'conic-gradient('+palette[0]+' '+100*w/games+'%,'+palette[1]+' 0 '+100*(w+l)/games+'%,'+palette[2]+' 0)':'#292937'
  return '<section class="block"><div class="row between"><h2>'+T('Результаты','Results')+'</h2><small>'+ms.reduce((a,m)=>a+m.rounds.length,0)+' '+T('раундов','rounds')+'</small></div><div class="summaryBody"><div class="donut" style="background:'+ring+'"><span>'+pct(w,games)+'<small>'+T('Побед','Win rate')+'</small></span></div><div class="legend"><div>'+T('Матчи','Matches')+'<b>'+games+'</b></div>'+[w,l,games-w-l].map((v,i)=>'<div><i style="background:'+palette[i]+'"></i>'+T(['Победы','Поражения','Ничьи'],['Wins','Losses','Draws'])[i]+'<b>'+v+'</b></div>').join('')+'</div></div></section>'
 }
 function home(){
- return heading(T('Обзор команды','Team overview'))+'<div class="section row between"><h2>'+T('Состав','Roster')+'</h2>'+btn('go(3)',T('Сравнить игроков →','Compare players →'),'link')+'</div><div class="cards">'+P.map(card).join('')+'</div><div class="dashboard"><div class="block"><div class="row between"><h2>'+T('Последние матчи','Recent matches')+'</h2>'+(ms.length>5?btn('allGames=!allGames;draw()',allGames?T('Свернуть','Show less'):T('Все матчи','All matches')+' ('+ms.length+') →','link'):'')+'</div>'+history(allGames?ms:ms.slice(0,5))+'</div><div class="side">'+summaryPanel()+overview()+'</div></div>'
+ if(rosterSelection>=0)id=P[rosterSelection].id
+ return '<section class="roster">'+heading(T('Состав','Roster'))+'<div class="cards">'+P.map(card).join('')+'</div>'+
+ '<div id="roster-profile" class="roster-profile'+(rosterSelection>=0?' is-open':'')+'"'+(rosterSelection<0?' inert':'')+'><div>'+(rosterSelection>=0?rosterProfile():'')+'</div></div></section>'+
+ '<div class="dashboard"><div class="block"><div class="row between"><h2>'+T('Последние матчи','Recent matches')+'</h2>'+btn('go(2)',T('Все матчи →','All matches →'),'link')+'</div>'+history(ms.slice(0,3))+'</div><div class="side">'+summaryPanel()+overview()+'</div></div>'
 }
 function sessions(list){return [...new Set(list.map(m=>m.session))].sort()}
-function profilePage(){
+function profilePage(embedded=false){
  let list=ms.filter(m=>m.players.includes(id)),x=sum(list,id),ss=sessions(list),attrs=attributeNames()
- let roll=rating(id),recent=form(id),head=switches()+tiles([['OVR · '+roll.count+'/20',roll.score],['P75',potential(id)],[T('Форма','Form')+' · '+recent.count+'/5',formText(recent)],[T('Сессия','Session'),'<span style="font-size:17px">'+e(ss.at(-1)||'—')+'</span>']])+ '<p>'+T('OVR учитывает восемь параметров. Вес каждого указан рядом. 50 — середина лобби. До 20 игр оценка предварительная. P75 — верхний квартиль матчей. Форма учитывает до пяти последних игр независимо от фильтров.','OVR combines eight attributes with the weights below. 50 is lobby midpoint. Provisional below 20 games. P75 is the upper match quartile. Form uses up to five recent games regardless of filters.')+'</p>'
- head+=formDetails(recent)
+ let roll=rating(id),recent=form(id),head=embedded?'':switches()
+ const pl=P.find(p=>p.id===id)||{name:id,role:''}
  if(!x.n)return head+empty()
  let gun=Object.keys(x).filter(k=>k.startsWith('shot/')).map(k=>[e(k.slice(5)),x[k],x['gun/'+k.slice(5)]])
  let hist=ss.map(s=>{let z=rating(id,s);return [e(s),form(id,s).score,z.score,...z.attributes]})
- return head+'<div class="grid"><article><h3>'+name(id)+' · '+T('Относительно лобби','Lobby comparison')+'</h3><p>'+roll.n+' '+T('раундов в OVR','OVR rounds')+' · '+roll.count+'/20'+'</p>'+roll.attributes.map((v,i)=>attrs[i]+' <small>· '+weights[i]+'%</small>　<b>'+v+'</b><div class="bar"><div style="width:'+v+'%"></div></div>').join('')+'</article><article><h3>'+T('Механика','Mechanics')+'</h3>'+[['K / D / A',[x.k,x.d,x.a].join(' / ')],['HS',pct(x.hs,x.k)],['KAST',pct(x.kast,x.n)],['Opening',x.op+' / '+x.fd],[T('Выстрелы на скорости >80','Shots at speed >80'),pct(x.moving,x.shots)],[T('Переводы за ≤2 с','Switches ≤2 s'),x.switch],[T('Средний угол','Mean yaw change'),x.switch?round(x.angle/x.switch)+'°':'—'],[T('Между попаданиями','Between hits'),x.switch?round(x.delay*1000/64/x.switch)+' ms':'—'],[T('Союзник при смерти','Ally at death'),x.sample?round(x.near/x.sample)+' u':'—'],[T('Рекорд фрагов','Kill record'),Math.max(...list.map(m=>sum([m],id).k))],['XP',10*x.n+20*x.win],[T('Уровень','Level'),1+Math.floor((10*x.n+20*x.win)/500)]].map(([a,b])=>'<p class="row between">'+a+'<b>'+b+'</b></p>').join('')+'</article></div>'+breakdown(roll)+title(T('Динамика после сессий','After each session'))+'<div class="spark">'+hist.map(h=>'<div style="height:'+h[1]+'px">'+h[1]+'</div>').join('')+'</div>'+table(['Session',T('Форма','Form'),'OVR',...attrs],hist)+title(T('Оружие','Weapons'))+table(['Weapon',T('Выстрелы','Shots'),T('Убийства','Kills')],gun)+tiles([['Flash · '+T('враги','enemy'),x.enemy],['Flash · '+T('свои','team'),x.ally],['Flash · self',x.self],['HE + Fire',x.ud]])+extra(list,x)+history(list)+opponents(list)
+ if(!embedded)head+='<section class="hero reveal" style="--i:0"><div class="hero-id">'+avatar(pl)+'<div><h1>'+e(pl.name)+'</h1><small class="tag">'+e(pl.role)+'　·　'+list.length+' '+T('матчев','matches')+'</small></div></div><div class="hero-ovr"><b>'+roll.score+'</b><small>OVR · '+roll.count+'/20 '+T('игр','games')+'</small><div class="hero-progress"><i style="width:'+roll.score+'%"></i></div></div><div class="hero-facts">'+[[formText(recent),T('Форма','Form')+' · '+recent.count+'/5'],[potential(id),'P75'],[kd(x),'K/D'],[adr(x),'ADR'],[pct(x.hs,x.k),'HS%'],[x.clutchwin+'/'+x.clutch,T('Клатчи','Clutches')]].map(([v,k])=>'<div><b>'+v+'</b><small>'+k+'</small></div>').join('')+'</div></section>'
+ head+='<details class="fold"><summary>'+T('Из чего состоят оценки','Skill breakdown')+'</summary><p>'+T('Стрельба — среднее баллов за фраги и мультикиллы. Командная игра — среднее за размены и ассисты.','Shooting averages kills and multikills. Team play averages trades and assists.')+'</p><section><h2>'+T('Атрибуты','Attributes')+'</h2><p>'+roll.n+' '+T('раундов в OVR','OVR rounds')+' · 50 — '+T('середина лобби','lobby midpoint')+'</p>'+roll.attributes.map((v,i)=>'<div class="attr"><div class="row between"><span>'+attrs[i]+' <small>· '+weights[i]+'%</small></span><b>'+v+'<small>+'+(v*weights[i]/100).toFixed(1)+' '+T('вклад','pts')+'</small></b></div><div class="bar"><div style="width:'+v+'%"></div></div></div>').join('')+'</section></details>'
+ if(embedded)head+=tiles([['P75',potential(id)],[T('Клатчи','Clutches'),x.clutchwin+'/'+x.clutch]])
+ head+=formDetails(recent)
+ head+='<details class="fold reveal"><summary>'+T('Как посчитан OVR','How OVR is computed')+' · '+roll.count+' '+T('игр','games')+'</summary>'+breakdown(roll)+'</details>'
+ head+='<details class="fold reveal"><summary>'+T('Механика','Mechanics')+'</summary>'+[['K / D / A',[x.k,x.d,x.a].join(' / ')],['HS',pct(x.hs,x.k)],['KAST',pct(x.kast,x.n)],['Opening',x.op+' / '+x.fd],[T('Выстрелы на скорости >80','Shots at speed >80'),pct(x.moving,x.shots)],[T('Переводы за ≤2 с','Switches ≤2 s'),x.switch],[T('Средний угол','Mean yaw change'),x.switch?round(x.angle/x.switch)+'°':'—'],[T('Между попаданиями','Between hits'),x.switch?round(x.delay*1000/64/x.switch)+' ms':'—'],[T('Союзник при смерти','Ally at death'),x.sample?round(x.near/x.sample)+' u':'—'],[T('Рекорд фрагов','Kill record'),Math.max(...list.map(m=>sum([m],id).k))],['XP',10*x.n+20*x.win],[T('Уровень','Level'),1+Math.floor((10*x.n+20*x.win)/500)]].map(([a,b])=>'<p class="row between">'+a+'<b>'+b+'</b></p>').join('')+'</details>'
+ let guns=gun.slice().sort((a,b)=>b[2]-a[2]).slice(0,5),gmax=Math.max(1,...gun.map(g=>g[2]))
+ head+='<details class="fold reveal"><summary>'+T('Оружие и гранаты','Weapons & utility')+'</summary><div>'+guns.map(([w,sh,kl])=>'<div class="attr"><div class="row between"><span>'+w+'</span><b>'+kl+'<small> / '+sh+' '+T('выстрелов','shots')+'</small></b></div><div class="bar"><div style="width:'+round(kl/gmax*100)+'%"></div></div></div>').join('')+'</div>'+tiles([['Flash · '+T('враги','enemy'),x.enemy],['Flash · '+T('свои','team'),x.ally],['Flash · self',x.self],['HE + Fire',x.ud]])+table(['Utility','Smoke','HE','Flash','Fire','Decoy'],[[T('Броски','Throws'),x['util/smokegrenade'],x['util/hegrenade'],x['util/flashbang'],x['util/molotov']+x['util/incgrenade'],x['util/decoy']]])+'</details>'
+ head+='<details class="fold"><summary>'+T('Динамика после сессий','After each session')+'</summary><div class="spark">'+hist.map(h=>'<div style="height:'+h[1]+'px">'+h[1]+'</div>').join('')+'</div>'+table(['Session',T('Форма','Form'),'OVR',...attrs],hist.slice(-5))+(hist.length>5?'<details class="fold"><summary>'+T('Все сессии','All sessions')+' · '+hist.length+'</summary>'+table(['Session',T('Форма','Form'),'OVR',...attrs],hist)+'</details>':'')+'</details>'
+ head+='<details class="fold reveal"><summary>'+T('Ранги и рекорды','Ranks & records')+'</summary>'+extra(list,x)+'</details>'
+ head+='<details class="fold reveal"><summary>'+T('История матчей','Match history')+' · '+list.length+'</summary>'+history(list)+'</details>'
+ let opp=list.filter(m=>db.opponents?.[m.id])
+ if(opp.length)head+='<details class="fold reveal"><summary>'+T('Соперники','Opponents')+' · CSStats</summary>'+opponents(list)+'</details>'
+ return head
 }
 function extra(list,x){
  let points=list.flatMap(m=>m.rounds.map((r,j)=>[m,j,r.stats[id]]).filter(a=>a[2])),cl=points.filter(a=>a[2].clutch)
@@ -170,11 +317,52 @@ function breakdown(roll){
 function help(){
  return '<details><summary>'+T('Как читать показатели','Reading the numbers')+'</summary><p>'+T('Берём последние 20 демок, где игрок и хотя бы один другой участник сыграли минимум половину раундов каждый. Сравниваем показатели за раунд с каждым таким участником обеих команд. За лучший результат — 1, равенство — ½, худший — 0. Среднее умножаем на 100. Вес игры зависит от числа раундов. От трёх игр снижаем вес результатов дальше 15 баллов от медианы в обе стороны. В OVR входят фраги 25%, ADR 20%, баланс первых дуэлей 15%, размены, раунды с 2+ фрагами и выживаемость по 10%, ассисты и гранаты по 5%. У фрагов и ADR половину балла задаёт величина отрыва за раунд. Гранаты поровну учитывают урон HE и огня и баланс ослеплений врагов и союзников от 2 с. Округляем только в конце, максимум 99. Форма от 0 до 100 учитывает последние пять игр. От трёх игр крайние баллы получают половинный вес. На графике показана форма после каждой игры. P75 — балл на позиции ⌈0,75 × число игр⌉ по возрастанию, от четырёх игр. Это наблюдение, без прогноза роста. Сила лобби и роль не нормируются. CSStats на баллы не влияет.','Last 20 eligible demos. Compare per-round stats against each other eligible participant on both teams. Each must play at least half the rounds. At least one peer required. Higher earns 1, equal ½, lower 0. Average × 100, weighted by rounds. From three games, scores more than 15 points from the median are downweighted symmetrically. OVR includes kills 25%, ADR 20%, opening balance 15%, trades, multikill rounds and survival 10% each, assists and utility 5% each. Half of kill and damage scores reflect the per-round margin. Utility combines HE and fire damage with enemy minus ally blinds of at least 2s equally. Round only at the end, capped at 99. Form (0–100) uses the last five games. From three games, extremes receive half weight. The chart shows rolling form after each game. P75 is observed score at ascending rank ⌈0.75 × games⌉ from four games onward. No role, lobby strength or CSStats adjustment.')+'</p><p>'+T('KAST учитывает размен за 5 секунд. Перевод — два попадания по разным игрокам за 2 секунды, угол измеряется по горизонтали. Первая пуля — попадание в тот же или следующий тик после паузы более 0,5 с. Время реакции и видимость из этого не следуют.','KAST uses a 5s trade window. Switches are consecutive hits on different players within 2s, measured horizontally. First-shot proxy uses hits within one tick after a pause over 0.5s. It does not measure reaction or visibility.')+'</p></details>'
 }
-function openMatch(j,k){if(mi!==j)heightMode=0;mi=j;ri=k;go(2)}
+const replayWait=new Map()
+function loadReplay(m){
+ if(m._replay)return Promise.resolve(m)
+ if(!replayWait.has(m.id)){
+  replayWait.set(m.id,new Promise((ok,bad)=>{
+   const s=document.createElement('script');s.src='replays/'+m.id+'.js'
+   s.onload=()=>{
+    const blob=(window.JOURNAL_REPLAYS||{})[m.id]
+    if(!blob){bad(Error('Replay missing: '+m.id));return}
+    m.rounds.forEach((r,i)=>{if(blob.rounds[i])Object.assign(r,blob.rounds[i])})
+    m._replay=true;delete window.JOURNAL_REPLAYS[m.id];ok(m)
+   }
+   s.onerror=()=>bad(Error('Replay failed: '+m.id))
+   ;(document.head||document.documentElement).appendChild(s)
+  }).catch(err=>{replayWait.delete(m.id);throw err}))
+ }
+ return replayWait.get(m.id)
+}
+function openMatch(j,k,onReady){
+ if(mi!==j)heightMode=0;mi=j;ri=k
+ const m=ms[j];if(!m)return
+ const sameMap=db.matches.filter(x=>x.map===m.map)
+ function showMatch(){
+  page=2
+  matchScreen='replay'
+  draw()
+  scrollTo(0,0)
+  if(onReady)onReady()
+ }
+ if(sameMap.every(x=>x._replay)){showMatch();return}
+ const status=$('#status');if(status)status.textContent=T('Загрузка повтора…','Loading replay…')
+ const sourcePage=page,sourceScreen=matchScreen
+ Promise.all(sameMap.map(loadReplay)).then(()=>{if(page===sourcePage&&matchScreen===sourceScreen&&ms[mi]===m&&ri===k)showMatch()}).catch(err=>{
+  console.error(err)
+  const main=$('main');if(main)main.insertAdjacentHTML('afterbegin','<p class="sample">'+T('Не удалось загрузить повтор. Обнови страницу или открой сайт через GitHub Pages.','Could not load the replay. Refresh or open the site over GitHub Pages.')+'</p>')
+ })
+}
 function matches(){
- if(!ms.length)return empty()
- let m=ms[mi],r=m.rounds[ri]
- return (reviewContext?btn('returnToCoach()',T('← Вернуться к разбору','← Back to coach'),'backCoach'):'')+'<div class="row">'+opt(ms.map((x,i)=>[i,x.session+' · '+x.map+' · '+score(x).join(':')]),mi,'openMatch(+this.value,0)')+opt(m.rounds.map((x,i)=>[i,'R'+(i+1)+' · '+x.side+' · '+(x.win?'W':'L')]),ri,'openMatch(mi,+this.value)')+'<span class="tag">'+e(r.reason)+' · '+r.t+'</span></div><div class="rounds">'+m.rounds.map((q,j)=>btn('openMatch(mi,'+j+')',j+1,(q.win?'good':'bad')+(j===ri?' on':''))).join('')+'</div>'+replay(m,r)+table(['Player','K/D/A','ADR','KAST','AWP'],m.players.map(s=>{let x=sum([m],s);return [name(s),[x.k,x.d,x.a].join('/'),adr(x),pct(x.kast,x.n),x['gun/awp']+'/'+x['shot/awp']]}))+title(T('Разбор агента','Agent review'))+m.notes.map(n=>box(btn('openMatch(mi,'+(n.round-1)+')',name(n.player)+' · R'+n.round+' ↗','link')+'<p>'+e(en?n.en:n.ru)+'</p>')).join('')+m.sources.map(a=>'<a rel="noreferrer" href="'+e(a.url)+'">'+e(a.label)+'</a> ').join('')+title(T('Все игры','All games'))+history(ms)
+ if(matchScreen==='list'||!ms.length)return matchList()
+ const m=ms[mi]
+ if(matchScreen==='summary')return btn('backToList()',T('‹ Все матчи','‹ All matches'),'back-link')+matchSummary(m)
+ const r=m.rounds[ri]
+ const back=reviewContext?btn('returnToCoach()',T('‹ К разбору','‹ Back to coach'),'back-link'):
+  btn("matchScreen='summary';draw();scrollTo(0,0)",'‹ '+e(mapName(m.map))+' · '+score(m).join(' : '),'back-link')
+ const rounds=m.rounds.map((q,j)=>'<button aria-pressed="'+(j===ri)+'" onclick="openMatch(mi,'+j+')" class="'+(q.win?'good':'bad')+(j===ri?' on':'')+'" aria-label="'+T('Раунд ','Round ')+(j+1)+' · '+resultLabel(q.win?'win':'loss')+'">'+(j+1)+'</button>').join('')
+ return back+'<div class="round-heading"><h1>'+T('Раунд ','Round ')+(ri+1)+' / '+m.rounds.length+'</h1><span class="'+(r.win?'good':'bad')+'">'+e(r.side)+' · '+resultLabel(r.win?'win':'loss')+'</span></div><div class="rounds">'+rounds+'</div>'+replay(m,r)
 }
 let heat=false,board=null,speed=1,nowTick=0,selected='',showNames=true,lastFeed=-1,continuous=false
 const current=()=>ms[mi].rounds[ri],duration=r=>r.end-r.t
@@ -195,7 +383,7 @@ function replay(m,r){
  opt([.25,.5,1,2,4,8].map(v=>[v,v+'×']),speed,'speed=+this.value')+'<small id="elapsed"></small></div></div></div>'+
  '<div class="timeline"><h3>'+T('События','Events')+'</h3><div id="feed">'+r.log.map((a,i)=>'<button class="event'+i+'" onclick="seek('+a[0]+')"><small>'+fmt(a[0])+'</small> '+eventName(a)+(a[4]?'<span>'+e(a[4])+'</span>':'')+'</button>').join('')+'</div></div></div>'+
  '<div class="tools row">'+btn('showNames=!showNames;this.classList.toggle("on");paint(nowTick)',T('Ники','Names'),showNames?'on':'')+'<button id="heat" onclick="toggleHeat()">'+T('Карта смертей','Deaths')+'</button>'+btn('continuous=!continuous;this.classList.toggle("on")',T('Автопереход','Auto-next'),continuous?'on':'')+btn('wideView()',T('Развернуть ⛶','Expand ⛶'))+'<small>'+T('Пробел — пауза · ← → пять секунд','Space to pause · ← → five seconds')+'</small></div></div>'+radarForm(m)+
- '<p class="caption">'+T('Схема по маршрутам, без точных стен. Высота выделяет диапазон Z, остальные игроки приглушены. Позиции подписаны по данным демок. Позиции между замерами раз в 0,5 с сглажены. Радиусы эффектов условные. Выбери игрока для подсветки.','Route-based diagram without exact walls. Height bands dim players outside the selected Z range. Labels use demo locations. Positions interpolated between 0.5 s samples. Effect radii are illustrative. Select a player to highlight them.')+'</p>'
+ '<p class="caption">'+T('Новые матчи — шаг 0,125 с, старые — 0,5 с. Пунктир — прицел, точка — выстрел, кольцо — ослепление, пунктирный круг — прыжок, число — урон, пунктирная дуга — полёт гранаты. Схема и радиусы условные. Выбери игрока для подсветки.','New matches use 0.125 s steps, old ones 0.5 s. Dashed line — scoped, dot — firing, ring — flashed, dashed circle — airborne, number — damage, dashed arc — grenade path. Map and radii are illustrative. Select a player to highlight.')+'</p>'
 }
 let heightMode=0,placesOn=true
 const ranges={de_anubis:[-75],cs_office:[-240],de_mirage:[-222,-110],de_dust2:[-50,73],de_cbble:[-59,78],de_ancient:[-45,112]}
@@ -319,7 +507,7 @@ function terrain(c,m,points,X,Y,plan,scale){
  return placesOn?callouts(c,groups,X,Y):[]
 }
 function buildBoard(m){
- const points=db.matches.filter(a=>a.map===m.map).flatMap(a=>a.rounds.flatMap(r=>r.frames.flatMap(f=>f[1])))
+ const points=db.matches.filter(a=>a.map===m.map).flatMap(a=>a.rounds.flatMap(r=>r.tracks?[...decodeRound(r).values()].flatMap(keys=>keys.map(k=>['',k[1],k[2],0,0,0,k[3],roundOf(r).places[k[8]]||''])):r.frames.flatMap(f=>f[1])))
  const [[l,h],[b,u]]=[1,2].map(i=>points.reduce(([lo,hi],p)=>[Math.min(lo,p[i]),Math.max(hi,p[i])],[Infinity,-Infinity]))
  const k=Math.min(980/(h-l||1),864/(u-b||1)),X=x=>560+(x-(l+h)/2)*k,Y=y=>500-(y-(b+u)/2)*k
  const layer=document.createElement('canvas')
@@ -333,13 +521,73 @@ function buildBoard(m){
  const labels=terrain(c,m,points,X,Y,plan,k)
  return {layer,X,Y,labels}
 }
+function roundOf(r){return r._m||(r._m=db.matches.find(m=>m.rounds.includes(r)))}
+function decodeRound(r){
+ if(r._d)return r._d
+ const out=new Map(),step=roundOf(r).step||8
+ for(const [s,rows] of Object.entries(r.tracks)){
+  const keys=[];let prev=null
+  for(const k of rows){
+   const q=!prev?[k[0]*step,k[1],k[2],k[3],k[4],k[5]||0,k[6],k[7],k[8],k[9]||0,k[10]||0]:
+    [prev[0]+k[0]*step,prev[1]+(k[1]||0),prev[2]+(k[2]||0),prev[3]+(k[3]||0),prev[4]+(k[4]||0),prev[5]+(k[5]||0),prev[6]+(k[6]||0),prev[7]+(k[7]||0),prev[8]+(k[8]||0),prev[9]+(k[9]||0),prev[10]+(k[10]||0)]
+   keys.push(q);prev=q
+  }
+  out.set(s,keys)
+ }
+ return r._d=out
+}
+function trackIndex(keys,t){
+ let lo=0,hi=keys.length-1
+ while(lo<hi){const mid=(lo+hi+1)>>1;if(keys[mid][0]<=t)lo=mid;else hi=mid-1}
+ return lo
+}
+function decodeNades(r){
+ if(r._g)return r._g
+ const list=[]
+ for(const g of r.grenades||[]){
+  const pts=[[g[2],g[3],g[4],g[5]]]
+  for(let i=6;i<g.length;i+=4)pts.push([pts[pts.length-1][0]+g[i],g[i+1],g[i+2],g[i+3]])
+  list.push({type:roundOf(r).guns[g[0]]||'',thrower:g[1],pts})
+ }
+ return r._g=list
+}
+function placeAt(r,tag,tick){
+ if(r.tracks){
+  const keys=decodeRound(r).get(tag)
+  if(!keys||!keys.length||keys[0][0]>tick)return ''
+  const a=keys[trackIndex(keys,tick)]
+  return roundOf(r).places[a[8]]||''
+ }
+ const p=r.frames.findLast(f=>f[0]<=tick)?.[1].find(v=>v[0]===tag)
+ return p?.[7]
+}
 function snapshot(r,t){
+ const out=new Map()
+ if(r.tracks){
+  const m=roundOf(r)
+  for(const [s,keys] of decodeRound(r)){
+   if(!keys.length||t<keys[0][0])continue
+   const ki=trackIndex(keys,t),a=keys[ki],b=keys[ki+1]
+   let x=a[1],y=a[2],z=a[3],yaw=a[4],pitch=a[5]
+   if(b&&b[0]>a[0]){
+    const dt=b[0]-a[0],f=(t-a[0])/dt
+    // Ignore implausible jumps (max run speed is about 4 u/tick), hold last position.
+    if(Math.hypot(b[1]-a[1],b[2]-a[2])<=dt*4.5+60){
+     x+=(b[1]-a[1])*f;y+=(b[2]-a[2])*f;z+=(b[3]-a[3])*f;pitch+=(b[5]-a[5])*f
+     yaw+=(((b[4]-a[4]+540)%360)-180)*f
+    }
+   }
+   out.set(s,[x,y,yaw,a[6],m.guns[a[7]]||'',z,m.places[a[8]]||'',pitch,a[9],a[10]])
+  }
+  for(const [tick,kind,,v] of r.log)if(tick<=t&&kind==='K')out.delete(v)
+  return out
+ }
  const j=Math.max(0,r.frames.findLastIndex(f=>f[0]<=t)),[a,old]=r.frames[j],[b,next]=r.frames[j+1]||r.frames[j]
- const f=b===a?0:(t-a)/(b-a),out=new Map()
+ const dt=b-a,f=b===a?0:(t-a)/dt
  for(const [s,x,y,angle,hp,gun,z,place] of old){
   const target=next.find(p=>p[0]===s)
-  const move=target&&Math.hypot(target[1]-x,target[2]-y)<300?f:0
-  out.set(s,move?[x+(target[1]-x)*move,y+(target[2]-y)*move,angle+((target[3]-angle+540)%360-180)*move,hp,gun,z,place]:[x,y,angle,hp,gun,z,place])
+  const move=target&&Math.hypot(target[1]-x,target[2]-y)<=Math.max(300,dt*5+60)?f:0
+  out.set(s,move?[x+(target[1]-x)*move,y+(target[2]-y)*move,angle+((target[3]-angle+540)%360-180)*move,hp,gun,z,place,0,0,0]:[x,y,angle,hp,gun,z,place,0,0,0])
  }
  for(const [tick,kind,,v] of r.log)if(tick<=t&&kind==='K')out.delete(v)
  return out
@@ -365,8 +613,8 @@ function paint(t){
   c.lineWidth=5;c.strokeStyle='#090c15';c.strokeText(text,x,y);c.fillStyle=color;c.fillText(text,x,y)
  }
  ids.forEach((s,i)=>{
-  const hp=alive.get(s)?.[3]||0,gun=alive.get(s)?.[4]
-  put('#val'+i,hp||'×');put('#gun'+i,hp?gun||'—':T('Выбыл','Out'))
+  const a=alive.get(s),hp=a?.[3]||0,gun=a?.[4],ammo=a?.[9],fl=a?.[8]||0
+  put('#val'+i,hp||'×');put('#gun'+i,hp?(gun||'—')+(ammo?' · '+ammo:''):(fl&16?T('Ослеплён','Flashed'):T('Выбыл','Out')))
   $('#hp'+i).style.width=hp+'%'
   $('.unit'+i).className='unit unit'+i+(!hp?' dead':'')+(selected===s?' chosen':'')
  })
@@ -404,9 +652,39 @@ function paint(t){
   }
   label(x,y,'×',t-at<48?'#ff737f':'#9b9fb0',30)
  }
+ if(r.grenades)for(const g of decodeNades(r)){
+  const pts=g.pts,first=pts[0][0],last=pts[pts.length-1][0]
+  if(t<first||t>last+192)continue
+  const col=({SmokeGrenade:'#d7e0f0',Flashbang:'#fff3a0',HeGrenade:'#ff6b6b',HEGrenade:'#ff6b6b',Molotov:'#ff8a3d',IncendiaryGrenade:'#ff8a3d',DecoyGrenade:'#9ad7ff'})[g.type]||'#cfd6e4'
+  c.save();c.globalAlpha=t>last?Math.max(0,1-(t-last)/192):1
+  c.strokeStyle=col;c.lineWidth=2.5;c.setLineDash([7,6]);c.beginPath()
+  let px=pts[0][1],py=pts[0][2]
+  c.moveTo(X(px),Y(py))
+  for(let i=1;i<pts.length;i++){
+   const p=pts[i],q=pts[i-1]
+   if(p[0]<=t){px=p[1];py=p[2];c.lineTo(X(px),Y(py))}
+   else{const f=(t-q[0])/(p[0]-q[0]);px=q[1]+(p[1]-q[1])*f;py=q[2]+(p[2]-q[2])*f;c.lineTo(X(px),Y(py));break}
+  }
+  c.stroke();c.setLineDash([])
+  if(t<=last)circle(X(px),Y(py),7,col)
+  c.restore()
+ }
+ if(r.hurts)for(const [ht,s,v,dmg] of r.hurts){
+  if(ht>t||t-ht>48)continue
+  const target=snapshot(r,ht).get(v)
+  if(!target||!inBand(target[5]))continue
+  const age=(t-ht)/48
+  c.globalAlpha=1-age;label(X(target[0]),Y(target[1])-28-20*age,'−'+dmg,'#ffd27a',20);c.globalAlpha=1
+ }
  if(selected){
   c.beginPath()
-  for(const [at,rows] of r.frames){
+  if(r.tracks){
+   for(const k of decodeRound(r).get(selected)||[]){
+    if(k[0]>t)break
+    if(k[0]<t-320||!inBand(k[3]))continue
+    c.lineTo(X(k[1]),Y(k[2]))
+   }
+  }else for(const [at,rows] of r.frames){
    if(t-at>320)continue
    if(at>t)break
    const pt=rows.find(p=>p[0]===selected)
@@ -415,7 +693,7 @@ function paint(t){
   c.strokeStyle='#e6d5ff';c.lineWidth=4;c.stroke()
  }
  const dots=[]
- for(const [s,[x,y,a,,,z]] of alive){
+ for(const [s,[x,y,a,,,z,,,flags]] of alive){
   if(!inBand(z)){
    circle(X(x),Y(y),12,teamColor(r.teams[s])+'77')
    label(X(x),Y(y),altitude(m.map,z)>heightMode?'↑':'↓','#fff',18)
@@ -423,12 +701,18 @@ function paint(t){
   }
   const color=teamColor(r.teams[s]),angle=-a*Math.PI/180
   const px=X(x),py=Y(y)
+  if(flags&2){c.save();c.setLineDash([5,7]);c.beginPath();c.moveTo(px,py);c.lineTo(px+175*Math.cos(angle),py+175*Math.sin(angle));c.strokeStyle=color+'cc';c.lineWidth=2;c.stroke();c.restore()}
   c.beginPath();c.moveTo(px,py);c.arc(px,py,67,angle-.43,angle+.43);c.fillStyle=color+'47';c.fill()
   c.beginPath();c.moveTo(px,py);c.lineTo(px+39*Math.cos(angle),py+39*Math.sin(angle));c.strokeStyle=color;c.lineWidth=4;c.stroke()
-  dots.push([s,px,py,color])
+  if(flags&8)circle(px+46*Math.cos(angle),py+46*Math.sin(angle),8,'#ffe27a')
+  if(flags&16){c.save();c.setLineDash([5,5]);c.beginPath();c.arc(px,py,27,0,7);c.strokeStyle='#fff8b0';c.lineWidth=3;c.stroke();c.restore()}
+  if(flags&4){c.beginPath();c.arc(px,py,30,0,7);c.strokeStyle=color+'88';c.lineWidth=2;c.stroke()}
+  if(flags&32)label(px,py-44,T('ОБЕЗВРЕЖИВАЕТ','DEFUSING'),'#7dffa8',15)
+  dots.push([s,px,py,color,flags])
  }
- for(const [s,x,y,color] of dots.sort(([a],[b])=>Number(a===selected)-Number(b===selected))){
-  circle(x,y,selected===s?24:19,selected===s?'white':'#0a0c15');circle(x,y,16,color)
+ for(const [s,x,y,color,flags] of dots.sort(([a],[b])=>Number(a===selected)-Number(b===selected))){
+  const crouch=flags&1?4:0
+  circle(x,y,(selected===s?24:19)-crouch,selected===s?'white':'#0a0c15');circle(x,y,16-crouch,color)
   c.fillStyle='#080e18';c.font='bold 20px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText(String(ids.indexOf(s)+1),x,y+1)
  }
  const labels=board.labels.slice()
@@ -481,7 +765,7 @@ function wideView(){
  $('.tools button:last-of-type').textContent=wide?T('Свернуть ⛶','Collapse ⛶'):T('Развернуть ⛶','Expand ⛶')
 }
 if(typeof window!=='undefined')window.addEventListener('keydown',ev=>{
- if(page!==2||!ms.length||ev.ctrlKey||ev.altKey||ev.metaKey)return
+ if(page!==2||matchScreen!=='replay'||!ms.length||ev.ctrlKey||ev.altKey||ev.metaKey)return
  if(ev.key==='Escape'&&$('.arena').classList.contains('wide'))wideView()
  if(ev.target.matches('select,input,textarea')||(ev.target.matches('button')&&ev.code==='Space'))return
  if(ev.code==='Space'){ev.preventDefault();play()}
@@ -496,7 +780,7 @@ function sortPlayers(i){
 function comparisonTable(best){
  const headers=[T('Игрок','Player'),'R','K/D','ADR','KAST','OP / FD','OVR',T('Форма','Form'),'TOTW']
  const rows=P.map(p=>{
-  const x=sum(ms,p.id),o=overall(p.id),f=form(p.id)
+  const x=sum(ms,p.id),o=rating(p.id,'9999',ms).score,f=form(p.id,'9999',ms)
   const values=[p.name,x.n,x.d?x.k/x.d:x.k?Infinity:null,x.damage/x.n,x.kast/x.n,x.n?x.op-x.fd:null,o,f.score,Number(p===best)]
   const cells=[btn('profile('+db.players.indexOf(p)+')',avatar(p)+e(p.name),'who'),x.n,kd(x),adr(x),pct(x.kast,x.n),x.op+' / '+x.fd,o,formText(f),p===best?'★':'—']
   return {values,cells}
@@ -508,12 +792,46 @@ function comparisonTable(best){
  })
  return table(headers.map((v,i)=>btn('sortPlayers('+i+')',v+(i===sortColumn?(descending?' ↓':' ↑'):' ↕'),'sort')),rows.map(r=>r.cells))
 }
+const duelPlayers=[0,1]
+let sharedOnly=false
+function chooseOpponent(side,index){
+ if(duelPlayers[1-side]===index)duelPlayers[1-side]=duelPlayers[side]
+ duelPlayers[side]=index
+ draw()
+}
+function duel(){
+ if(P.length<2)return ''
+ const players=duelPlayers.map(i=>P[i])
+ const games=sharedOnly?ms.filter(m=>players.every(p=>m.players.includes(p.id))):ms
+ const rolls=players.map(p=>rating(p.id,'9999',games))
+ const portraits=players.map((p,side)=>{
+  const roll=rolls[side]
+  const choices=P.map((member,i)=>'<option value="'+i+'"'+(member===p?' selected':'')+'>'+e(member.name)+'</option>').join('')
+  return '<div class="contender">'+portrait(p,duelPlayers[side])+
+   '<div><small>'+e(p.role)+'</small><select aria-label="'+T('Игрок ','Player ')+(side+1)+'" onchange="chooseOpponent('+side+',+this.value)">'+choices+'</select>'+
+   '<span class="duel-ovr">'+roll.score+' <small>OVR</small></span>'+
+   '<small>'+T('Матчи','Matches')+' · '+roll.count+'</small></div></div>'
+ }).join('')
+ const toggle='<label class="shared-games"><input type="checkbox" '+(sharedOnly?'checked':'')+' onchange="sharedOnly=this.checked;draw()">'+T('Только общие матчи','Shared games only')+'</label>'
+ const head='<section class="duel"><div class="duel-head">'+portraits+'</div>'+toggle
+ if(rolls.some(r=>!r.count))return head+'<p class="no-games">'+T('Недостаточно матчей для сравнения. Измени выбор игроков или фильтры.','Not enough matches. Change players or filters.')+'</p></section>'
+ const [left,right]=rolls.map(playerSkills)
+ const rows=left.map(([label,a],i)=>{
+  const b=right[i][1]
+  const leader=a===b?T('Поровну','Tied'):e(players[a>b?0:1].name)+' +'+Math.abs(a-b)
+  return '<div class="duel-row"><b class="'+(a>b?'ahead':'')+'">'+a+'</b>'+
+   '<div class="duel-track"><i style="width:'+a+'%"></i></div>'+
+   '<div class="duel-label">'+label+'<small>'+leader+'</small></div>'+
+   '<div class="duel-track"><i style="width:'+b+'%"></i></div><b class="'+(b>a?'ahead':'')+'">'+b+'</b></div>'
+ }).join('')
+ return head+rows+'</section>'
+}
 function analysis(){
  let pairs=[]
  P.forEach((p,i)=>P.slice(i+1).forEach(q=>{let l=ms.filter(m=>[p,q].every(x=>m.players.includes(x.id)));if(l.length)pairs.push([name(p.id)+' + '+name(q.id),l.length,sum(l,p.id)['trade/'+q.id],sum(l,q.id)['trade/'+p.id]])}))
  let week=ms.filter(m=>Date.now()-Date.parse(m.session.slice(0,10))<604800000)
  let best=P.map(p=>[p,sum(week,p.id)]).filter(a=>a[1].n).sort((a,b)=>ov(b[1])-ov(a[1]))[0]
- return title(T('Сравнение','Comparison'))+comparisonTable(best?.[0])+title(T('Связки · размены за 5 секунд','Pairs · trades in 5s'))+table(['A + B','Matches','A → B','B → A'],pairs)+title(T('Реализация раундов','Round conversion'))+table(['Map','T','CT',T('После установки','Post-plant'),T('Ретейк','Retake')],[...new Set(ms.map(m=>m.map))].map(k=>{let all=ms.filter(m=>m.map===k).flatMap(m=>m.rounds);return [e(k),...['T','CT','T','CT'].map((side,i)=>{let r=all.filter(a=>a.side===side&&(i<2||a.plant));return r.filter(a=>a.win).length+'/'+r.length})]}))+opponents(ms)
+ return duel()+'<details class="fold"><summary>'+T('Таблица всего состава','Full roster table')+'</summary>'+comparisonTable(best?.[0])+'</details><details class="fold"><summary>'+T('Командная игра и карты','Team play and maps')+'</summary>'+title(T('Связки · размены за 5 секунд','Pairs · trades in 5s'))+table(['A + B','Matches','A → B','B → A'],pairs)+title(T('Реализация раундов','Round conversion'))+table(['Map','T','CT',T('После установки','Post-plant'),T('Ретейк','Retake')],[...new Set(ms.map(m=>m.map))].map(k=>{let all=ms.filter(m=>m.map===k).flatMap(m=>m.rounds);return [e(k),...['T','CT','T','CT'].map((side,i)=>{let r=all.filter(a=>a.side===side&&(i<2||a.plant));return r.filter(a=>a.win).length+'/'+r.length})]}))+opponents(ms)+'</details>'
 }
 let coachSession='',coachSide='',reviewContext=null
 function roundEvidence(list,s,side=''){
@@ -533,10 +851,11 @@ const totalOf=(rows,key)=>rows.reduce((n,a)=>n+(a.x[key]||0),0)
 function viewEvidence(game,roundNo,tick){
  reviewContext={game,roundNo,top:window.scrollY}
  heightMode=0
- openMatch(game,roundNo)
- selected=id
- seek(Math.max(0,tick-256))
- $('.arena').scrollIntoView({block:'start'})
+ openMatch(game,roundNo,()=>{
+  selected=id
+  seek(Math.max(0,tick-256))
+  $('.arena').scrollIntoView({block:'start'})
+ })
 }
 function returnToCoach(){
  const top=reviewContext?.top||0
@@ -605,8 +924,7 @@ function coachTopics(rows){
  return topics.sort((a,b)=>b.priority-a.priority||b.items.length-a.items.length)
 }
 function episodeText(a,key,tick){
- const p=a.r.frames.findLast(f=>f[0]<=tick)?.[1].find(v=>v[0]===id)
- const place=p?.[7],area=place?e(T(zones[place]||place,place))+' · ':''
+ const place=placeAt(a.r,id,tick),area=place?e(T(zones[place]||place,place))+' · ':''
  const weapon=e(a.death?.[4]||'—')
  const result=a.r.win?T('Раунд выигран','Round won'):T('Раунд проигран','Round lost')
  let text=''
@@ -646,6 +964,16 @@ function coach(){
  if(!dates.length)return switches()+empty()
  if(!dates.includes(coachSession))coachSession=dates[0]
  const games=list.filter(m=>m.session===coachSession),all=roundEvidence(games,id)
+ if(games.some(m=>!m._replay)){
+  const session=coachSession,player=id
+  Promise.all(games.map(loadReplay)).then(()=>{
+   if(page===4&&coachSession===session&&id===player)draw()
+  }).catch(()=>{
+   const message=$('#coach-loading')
+   if(message)message.textContent=T('Ошибка загрузки повторов','Replay loading failed')
+  })
+  return switches()+'<p id="coach-loading">'+T('Загрузка эпизодов…','Loading clips…')+'</p>'
+ }
  const rows=all.filter(a=>!coachSide||a.r.side===coachSide)
  const controls=switches()+'<div class="row coachControls">'+opt(dates.map(d=>[d,d]),coachSession,'coachSession=this.value;draw()')+opt([['',T('Обе стороны','Both sides')],['T','T'],['CT','CT']],coachSide,'coachSide=this.value;draw()')+'<small>'+T('Матчей','Matches')+' · '+new Set(rows.map(a=>a.m)).size+'　'+T('Раундов','Rounds')+' · '+rows.length+'</small></div>'
  if(!rows.length)return controls+empty()
@@ -662,15 +990,24 @@ function coach(){
  const coaching=topics.length?'<div id="reviewList">'+title(T('Что стоит пересмотреть','What to review'))+'<div class="grid">'+topics.slice(0,2).map(topicCard).join('')+'</div>'+(topics.length>2?'<details><summary>'+T('Другие ситуации','Other situations')+' · '+(topics.length-2)+'</summary><div class="grid">'+topics.slice(2).map((a,i)=>topicCard(a,i+2)).join('')+'</div></details>':'')+'</div>':''
  return controls+(rows.length<30?'<p class="sample">'+T('Меньше 30 раундов. Выводы относятся только к этим эпизодам.','Under 30 rounds. Treat findings as specific to these plays.')+'</p>':'')+'<div class="briefGrid">'+main+strengths(rows)+'</div>'+coaching+sideReport(all)+trend+'<p>'+T('Приоритеты выбраны по правилам для повторяющихся ситуаций. Они не доказывают причину поражения. В повторе проверь угол, тайминг и прикрытие. Для сравнения сессий выбери одинаковые режим и карту.','Priorities use rules for recurring events. They do not establish why a round was lost. Review angles, timing and cover. Filter to the same mode and map when comparing sessions.')+'</p>'
 }
-function tactics(){return title(T('Книга тактик','Playbook'))+'<div class="grid">'+[...db.tactics,...[['Mirage · T','Контроль мида','Mid control','AWP держит окно. Второй номер даёт дым в коннектор. Энтри идёт под флешку с топ-мида.','AWP holds window. Second player smokes connector. Entry peeks on a top-mid flash.'],['Ancient · CT','Удержание B','Holding B','Первый контакт с рампы, отход в укрытие. Партнёр из Cave готовит флешку и размен.','Take ramp contact, fall back. Cave prepares a flash and trade.'],['Anubis · CT','Ретейк A','A retake','Назови игрока с набором и время. Закрой Main дымом. Один обезвреживает, остальные держат выходы.','Call kit and time. Smoke Main. One defuses, others cover.']]].map(a=>'<article><small class="tag">'+e(a[0])+'</small><h3>'+e(a[en?2:1])+'</h3><p>'+e(a[en?4:3])+'</p></article>').join('')+'</div>'}
+function tactics(){return '<div class="grid">'+[...db.tactics,...[['Mirage · T','Контроль мида','Mid control','AWP держит окно. Второй номер даёт дым в коннектор. Энтри идёт под флешку с топ-мида.','AWP holds window. Second player smokes connector. Entry peeks on a top-mid flash.'],['Ancient · CT','Удержание B','Holding B','Первый контакт с рампы, отход в укрытие. Партнёр из Cave готовит флешку и размен.','Take ramp contact, fall back. Cave prepares a flash and trade.'],['Anubis · CT','Ретейк A','A retake','Назови игрока с набором и время. Закрой Main дымом. Один обезвреживает, остальные держат выходы.','Call kit and time. Smoke Main. One defuses, others cover.']]].map(a=>'<article><small class="tag">'+e(a[0])+'</small><h3>'+e(a[en?2:1])+'</h3><p>'+e(a[en?4:3])+'</p></article>').join('')+'</div>'}
+const revealIO=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(es=>{for(const x of es)if(x.isIntersecting){x.target.classList.add('is-visible');revealIO.unobserve(x.target)}},{rootMargin:'0px 0px -32px 0px'}):null
 function draw(){
  if(page!==2)reviewContext=null
  stopPlay();board=null;heat=false;selected="";lastFeed=-1
  document.documentElement.lang=en?'en':'ru'
  $('#lang').textContent=en?'RU':'EN'
- $('nav').innerHTML=tab().map((n,i)=>btn('go('+i+')',icon(i)+n,i===page?'on':'')).join('')
+ $('nav').innerHTML=tab().map((n,i)=>i===1?'':btn('go('+i+')',n,(i===page||i===0&&page===1)?'on':'')).join('')
  ms=db.matches.filter(m=>(!mode||m.mode===mode)&&(!map||m.map===map)&&(!group||(group==='solo')===(m.players.length===1))&&(!period||Date.now()-Date.parse(m.session.slice(0,10))<period*86400000))
- $('main').innerHTML=(page?heading(tab()[page]):'')+[home,profilePage,matches,analysis,coach,tactics][page]()+help()+ '<footer><small>CS2 JOURNAL　 /　 '+T('Состав 2+ · Форма за последние 5 игр · Рейтинги предварительные','Team 2+ · Last 5 games for form · Provisional ratings')+'</small>　'+guide()+'</footer>'
- if(page===2&&ms.length)paint(0)
+ $('main').innerHTML=(page&&!(page===2&&matchScreen!=='list')?heading(tab()[page]):'')+[home,profilePage,matches,analysis,coach,tactics][page]()+([0,1,3].includes(page)?help():'')+ '<footer><small>CS2 JOURNAL　 /　 '+T('Состав 2+ · Форма за последние 5 игр · Рейтинги предварительные','Team 2+ · Last 5 games for form · Provisional ratings')+'</small>　'+guide()+'</footer>'
+ if(revealIO&&document.querySelectorAll)document.querySelectorAll('.reveal').forEach(el=>revealIO.observe(el))
+ if(page===2&&matchScreen==='replay'&&ms.length){
+  if(ms[mi]._replay)paint(0)
+  else openMatch(mi,ri)
+ }
 }
-$('#lang').onclick=()=>{en=!en;draw()};draw()
+$('#lang').onclick=()=>{en=!en;draw()}
+if(window.location?.hash==='#analysis')page=3
+if(window.location?.hash==='#matches')page=2
+if(window.location?.hash==='#roster-profile')rosterSelection=0
+draw()
