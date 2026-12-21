@@ -72,6 +72,7 @@ a.out.mkdir(exist_ok=True,parents=True)
 for sub in ('assets','data','replays'):(a.out/sub).mkdir(exist_ok=True)
 (a.out/'assets'/'style.css').write_text(Path('site/style.css').read_text('utf8'),encoding='utf8',newline='\n')
 (a.out/'assets'/'app.js').write_text(Path('site/app.js').read_text('utf8'),encoding='utf8',newline='\n')
+shutil.copytree(Path('site/radars'),a.out/'assets'/'radars',dirs_exist_ok=True)
 for asset in ('roster.webp','oswald-bold.ttf','oswald-OFL.txt'):
     shutil.copyfile(Path('site')/asset,a.out/'assets'/asset)
 (a.out/'data'/'index.js').write_text('window.JOURNAL_DB='+js({**db,'matches':light})+';',encoding='utf8',newline='\n')

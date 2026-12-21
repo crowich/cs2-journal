@@ -338,18 +338,18 @@ function loadReplay(m){
 function openMatch(j,k,onReady){
  if(mi!==j)heightMode=0;mi=j;ri=k
  const m=ms[j];if(!m)return
- const sameMap=db.matches.filter(x=>x.map===m.map)
  function showMatch(){
+  prepareRadar(m.map)
   page=2
   matchScreen='replay'
   draw()
   scrollTo(0,0)
   if(onReady)onReady()
  }
- if(sameMap.every(x=>x._replay)){showMatch();return}
+ if(m._replay){showMatch();return}
  const status=$('#status');if(status)status.textContent=T('Загрузка повтора…','Loading replay…')
  const sourcePage=page,sourceScreen=matchScreen
- Promise.all(sameMap.map(loadReplay)).then(()=>{if(page===sourcePage&&matchScreen===sourceScreen&&ms[mi]===m&&ri===k)showMatch()}).catch(err=>{
+ loadReplay(m).then(()=>{if(page===sourcePage&&matchScreen===sourceScreen&&ms[mi]===m&&ri===k)showMatch()}).catch(err=>{
   console.error(err)
   const main=$('main');if(main)main.insertAdjacentHTML('afterbegin','<p class="sample">'+T('Не удалось загрузить повтор. Обнови страницу или открой сайт через GitHub Pages.','Could not load the replay. Refresh or open the site over GitHub Pages.')+'</p>')
  })
@@ -383,7 +383,7 @@ function replay(m,r){
  opt([.25,.5,1,2,4,8].map(v=>[v,v+'×']),speed,'speed=+this.value')+'<small id="elapsed"></small></div></div></div>'+
  '<div class="timeline"><h3>'+T('События','Events')+'</h3><div id="feed">'+r.log.map((a,i)=>'<button class="event'+i+'" onclick="seek('+a[0]+')"><small>'+fmt(a[0])+'</small> '+eventName(a)+(a[4]?'<span>'+e(a[4])+'</span>':'')+'</button>').join('')+'</div></div></div>'+
  '<div class="tools row">'+btn('showNames=!showNames;this.classList.toggle("on");paint(nowTick)',T('Ники','Names'),showNames?'on':'')+'<button id="heat" onclick="toggleHeat()">'+T('Карта смертей','Deaths')+'</button>'+btn('continuous=!continuous;this.classList.toggle("on")',T('Автопереход','Auto-next'),continuous?'on':'')+btn('wideView()',T('Развернуть ⛶','Expand ⛶'))+'<small>'+T('Пробел — пауза · ← → пять секунд','Space to pause · ← → five seconds')+'</small></div></div>'+radarForm(m)+
- '<p class="caption">'+T('Новые матчи — шаг 0,125 с, старые — 0,5 с. Пунктир — прицел, точка — выстрел, кольцо — ослепление, пунктирный круг — прыжок, число — урон, пунктирная дуга — полёт гранаты. Схема и радиусы условные. Выбери игрока для подсветки.','New matches use 0.125 s steps, old ones 0.5 s. Dashed line — scoped, dot — firing, ring — flashed, dashed circle — airborne, number — damage, dashed arc — grenade path. Map and radii are illustrative. Select a player to highlight.')+'</p>'
+ '<p class="caption">'+T('Новые матчи — шаг 0,125 с, старые — 0,5 с. Пунктир — прицел, точка — выстрел, кольцо — ослепление, пунктирный круг — прыжок, число — урон, пунктирная дуга — полёт гранаты. Радиусы эффектов условные. Выбери игрока для подсветки.','New matches use 0.125 s steps, old ones 0.5 s. Dashed line — scoped, dot — firing, ring — flashed, dashed circle — airborne, number — damage, dashed arc — grenade path. Effect radii are approximate. Select a player to highlight.')+'</p>'
 }
 let heightMode=0,placesOn=true
 const ranges={de_anubis:[-75],cs_office:[-240],de_mirage:[-222,-110],de_dust2:[-50,73],de_cbble:[-59,78],de_ancient:[-45,112]}
@@ -454,72 +454,69 @@ function callouts(c,groups,X,Y){
  }
  return labels
 }
-function terrain(c,m,points,X,Y,plan,scale){
- const palette={de_anubis:['#90785b','#c4a26b','#386276'],de_ancient:['#556551','#a4a781','#375a67'],de_mirage:['#977057','#e0b381','#776053'],de_dust2:['#90755e','#d7b283','#76604d'],cs_office:['#526478','#9cb1bf','#40546b'],de_cbble:['#626573','#a3acb7','#50535f']}[m.map]||['#4d5870','#9aa8be','#384359']
- const groups=new Map(),cells=new Map(),size=10
- for(const p of points){
-  const [,x,y,,,,z,place]=p
-  if(heightMode&&altitude(m.map,z)!==heightMode)continue
-  if(!groups.has(place))groups.set(place,[])
-  groups.get(place).push(p)
-  const a=Math.floor(X(x)/size),b=Math.floor(Y(y)/size)
-  const mat=place==='Water'||place==='Canal'?2:0
-  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)cells.set((a+i)*1000+b+j,mat)
+// CS2 resource/overviews: world X at left, world Y at top, units per 1024-grid pixel.
+const radarOrigins={
+ "de_cache": [-2000.0, 3250.0, 5.5],
+ "de_cbble": [-3615.0, 2712.0, 4.724792],
+ "de_dust2": [-2476.0, 3239.0, 4.4],
+ "de_mirage": [-3230.0, 1713.0, 5.0],
+ "de_ancient": [-2953.0, 2164.0, 5.0],
+ "de_anubis": [-2796.0, 3328.0, 5.22],
+ "de_inferno": [-2087.0, 3870.0, 4.9],
+ "cs_office": [-1838.0, 1858.0, 4.1]
+}
+const radarImages=new Map()
+function prepareRadar(key){
+ if(!Object.hasOwn(radarOrigins,key)||radarImages.has(key)||typeof Image==='undefined')return
+ const image=new Image()
+ const entry={image,values:radarOrigins[key],state:'loading'}
+ radarImages.set(key,entry)
+ function finish(state){
+  entry.state=state
+  if(page===2&&matchScreen==='replay'&&ms[mi]?._replay&&ms[mi].map===key&&$('canvas'))redrawMap()
  }
- if(plan){
-  const [x,y,unit]=plan.values,span=unit*1024*scale
-  c.drawImage(plan.image,X(x),Y(y),span,span)
-  return placesOn?callouts(c,groups,X,Y):[]
- }
- let seed=42
- const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
- for(const [w,color,dy] of [[6,'#04080f',7],[4,palette[1],0],[2,'#242630',0],[0,palette[0],0]]){
-  c.fillStyle=color
-  for(const z of cells.keys())c.fillRect(Math.floor(z/1000)*size-w,z%1000*size-w+dy,size+w*2,size+w*2)
- }
- c.save();c.beginPath()
- for(const z of cells.keys()){
-  if(cells.has(z-1000))continue
-  let width=1
-  while(cells.has(z+width*1000))width++
-  c.rect(Math.floor(z/1000)*size,z%1000*size,size*width,size)
- }
- c.clip()
- const tile=m.map==='cs_office'?32:m.map==='de_cbble'?20:26
- for(let y=0;y<1000;y+=tile){
-  const width=tile*(m.map==='cs_office'?1:1.55)
-  for(let x=-width*rand();x<1120;x+=width){
-   c.fillStyle=rand()<.48?'#17162125':'#ffedc913';c.fillRect(x,y,width,tile)
-   c.strokeStyle='#15141e30';c.strokeRect(x,y,width,tile)
-   c.fillStyle='#fffbec18';c.fillRect(x,y+1,width,1)
-  }
- }
- for(const [z,mat] of cells){
-  const x=Math.floor(z/1000)*size,y=z%1000*size
-  if(mat){c.fillStyle=palette[mat];c.fillRect(x,y,size,size);c.fillStyle='#94eaff44';c.fillRect(x,y+rand()*size,rand()*12,1)}
-  if(!cells.has(z-1)||!cells.has(z-1000)){c.fillStyle='#0a081644';c.fillRect(x,y,size+4,size+5)}
-  for(let j=0;j<7;j++){
-   c.fillStyle=rand()<.45?'#130f222b':'#f3d9b21c'
-   c.fillRect(x+size*rand(),y+size*rand(),2,2)
-  }
- }
- c.fillStyle='#09101f29';c.fillRect(0,0,1120,1000);c.restore()
- return placesOn?callouts(c,groups,X,Y):[]
+ image.onload=()=>finish(image.naturalWidth===image.naturalHeight?'ready':'missing')
+ image.onerror=()=>finish('missing')
+ image.src='assets/radars/'+key+'.png'
+}
+// Bounds of the visible radar art in the 1024 grid. Crop only empty padding.
+const radarBounds={
+ de_cache:[31,176,966,876],de_mirage:[78,95,990,939],de_ancient:[127,77,873,937],
+ cs_office:[11,144,1015,992],de_anubis:[152,27,887,986],de_inferno:[70,66,973,949],
+ de_dust2:[54,14,974,1005]
+}
+function radarProjection([left,top,unit],[l,t,r,b]=[0,0,1024,1024]){
+ // Reserve a margin for markers. Never stretch or fit to the players' paths.
+ const zoom=Math.min(1056/(r-l),936/(b-t))
+ const dx=560-(l+r)*zoom/2,dy=500-(t+b)*zoom/2
+ return {X:x=>dx+(x-left)*zoom/unit,Y:y=>dy+(top-y)*zoom/unit,span:1024*zoom,dx,dy}
 }
 function buildBoard(m){
- const points=db.matches.filter(a=>a.map===m.map).flatMap(a=>a.rounds.flatMap(r=>r.tracks?[...decodeRound(r).values()].flatMap(keys=>keys.map(k=>['',k[1],k[2],0,0,0,k[3],roundOf(r).places[k[8]]||''])):r.frames.flatMap(f=>f[1])))
- const [[l,h],[b,u]]=[1,2].map(i=>points.reduce(([lo,hi],p)=>[Math.min(lo,p[i]),Math.max(hi,p[i])],[Infinity,-Infinity]))
- const k=Math.min(980/(h-l||1),864/(u-b||1)),X=x=>560+(x-(l+h)/2)*k,Y=y=>500-(y-(b+u)/2)*k
  const layer=document.createElement('canvas')
  layer.width=1120;layer.height=1000
  const c=layer.getContext('2d')
  c.fillStyle='#0c101b';c.fillRect(0,0,1120,1000)
- c.fillStyle='#192130'
- for(let x=0;x<1120;x+=40)c.fillRect(x,0,1,1000)
- for(let y=0;y<1000;y+=40)c.fillRect(0,y,1120,1)
- const plan=localPlans.get(planKey(m.map,heightMode))||localPlans.get(planKey(m.map,0))
- const labels=terrain(c,m,points,X,Y,plan,k)
- return {layer,X,Y,labels}
+ const plan=localPlans.get(planKey(m.map,heightMode))||localPlans.get(planKey(m.map,0))||radarImages.get(m.map)
+ if(!plan||plan.state==='missing'||plan.state==='loading'){
+  c.fillStyle='#f0f3fa';c.font='600 26px Arial';c.textAlign='center'
+  c.fillText(plan?.state==='loading'?T('Загрузка карты…','Loading map…'):T('Карта недоступна. Загрузи схему ниже.','Map unavailable. Load a custom map below.'),560,500)
+  return {layer,unavailable:true}
+ }
+ const {X,Y,span,dx,dy}=radarProjection(plan.values,plan.state?radarBounds[m.map]:undefined)
+ c.imageSmoothingQuality='high'
+ c.drawImage(plan.image,dx,dy,span,span)
+ const groups=new Map()
+ function add(x,y,z,place){
+  if(!zones[place]||heightMode&&altitude(m.map,z)!==heightMode)return
+  if(!groups.has(place))groups.set(place,[])
+  groups.get(place).push([null,x,y])
+ }
+ if(placesOn)for(const r of m.rounds){
+  if(r.tracks){
+   for(const keys of decodeRound(r).values())for(const k of keys)add(k[1],k[2],k[3],m.places[k[8]])
+  }else for(const [,players] of r.frames)for(const p of players)add(p[1],p[2],p[6],p[7])
+ }
+ return {layer,X,Y,labels:placesOn?callouts(c,groups,X,Y):[]}
 }
 function roundOf(r){return r._m||(r._m=db.matches.find(m=>m.rounds.includes(r)))}
 function decodeRound(r){
@@ -604,6 +601,7 @@ function paint(t){
  if(!board)board=buildBoard(m)
  const {X,Y,layer}=board,ids=members(r),alive=snapshot(r,t)
  c.drawImage(layer,0,0)
+ if(board.unavailable)return
  const inBand=z=>!heightMode||altitude(m.map,z)===heightMode
  const location=alive.get(selected)?.[6]
  put('#levelHint',location?T(zones[location]||location,location):'')

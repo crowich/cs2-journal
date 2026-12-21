@@ -16,6 +16,14 @@ for(const dir of ['docs',...process.argv.slice(2)]){
  global.document={documentElement:{},createElement:element,querySelector:s=>elems[s]??=element()}
  global.scrollTo=()=>{}
  eval(script+`
+ if(typeof radarProjection==='function'){
+  const {X,Y,dx,dy,span}=radarProjection([-3000,1800,5])
+  if(X(-3000)!==dx||Y(1800)!==dy||X(-440)!==560||Y(-760)!==500||X(2120)!==dx+span||Y(-3320)!==dy+span)throw Error('Radar projection')
+  for(const key of Object.keys(radarOrigins)){
+   const png=fs.readFileSync(dir+'/assets/radars/'+key+'.png')
+   if(png.readUInt32BE(16)!==1024||png.readUInt32BE(20)!==1024)throw Error(key)
+  }
+ }
  for(en of [true,false]){
   for(let p=0;p<6;p++){
     go(p)
