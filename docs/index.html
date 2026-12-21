@@ -49,24 +49,40 @@ function rating(s,until='9999',games=db.matches,limit=20){
  }
  const count=rows.length,n=rows.reduce((a,r)=>a+r.x.n,0)
  if(!n)return {score:'—',pot:'—',count,n,attributes:[],rows}
- const means=rows[0].ranks.map((_,i)=>rows.reduce((a,r)=>a+r.ranks[i]*r.x.n,0)/n)
  const ordered=rows.map(r=>r.points).sort((a,b)=>a-b)
+ const median=(ordered[Math.floor((count-1)/2)]+ordered[Math.floor(count/2)])/2
+ // The same robust weight applies to all six attributes. Period awards stay raw.
+ for(const row of rows){
+  const gap=Math.abs(row.points-median)
+  row.weight=row.x.n*(limit===20&&count>=3&&gap>15?15/gap:1)
+ }
+ const total=rows.reduce((a,r)=>a+r.weight,0)
+ const means=rows[0].ranks.map((_,i)=>rows.reduce((a,r)=>a+r.ranks[i]*r.weight,0)/total)
  const pot=count>=4?grade(ordered[Math.ceil(.75*count)-1]):'—'
- return {score:grade(core(means)),pot,count,n,attributes:means.map(grade),rows}
+ return {score:grade(core(means)),pot,count,n,median,total,attributes:means.map(grade),rows}
 }
 const overall=s=>rating(s).score,potential=s=>rating(s).pot
 function form(s,until='9999',games=db.matches){
  const {rows,count}=rating(s,until,games,5)
- const total=count*(count+1)/2
- const score=count?round(rows.reduce((sum,r,i)=>sum+r.points*(count-i),0)/total):'—'
- return {score,count,rows}
+ if(!count)return {score:'—',count,rows}
+ // Split the half-weight discount evenly among ties at either end.
+ const points=rows.map(r=>r.points),lo=Math.min(...points),hi=Math.max(...points)
+ const total=count<3?count:count-1
+ for(const row of rows){
+  row.weight=1
+  if(count>=3)for(const edge of [lo,hi]){
+   if(row.points===edge)row.weight-=.5/points.filter(v=>v===edge).length
+  }
+ }
+ const score=round(rows.reduce((sum,r)=>sum+r.points*r.weight,0)/total)
+ return {score,count,rows,total}
 }
 const formText=f=>f.count?f.score+'/100':'—'
 function formDetails(f){
  if(!f.count)return ''
  return '<details><summary>'+T('Форма за последние игры','Recent form')+' · '+f.count+'/5</summary><p>'+
- T('Чем свежее матч, тем больше его вес. Берём до пяти игр без фильтров. Округляем только итог.','Newer matches carry more weight. Up to five games across all filters. Only the result is rounded.')+'</p>'+
- table([T('Сессия','Session'),T('Карта','Map'),T('Балл','Score'),T('Вес','Weight')],f.rows.map(({m,points},i)=>[e(m.session),e(m.map)+' #'+e(m.order??m.id),points.toFixed(2),f.count-i]))+'</details>'
+ T('Последние пять игр. От трёх игр лучший и худший результаты получают половину обычного веса. При равенстве снижение делится поровну.','Last five games. From three games onward the highest and lowest scores get half weight. Ties share the reduction.')+'</p>'+
+ table([T('Сессия','Session'),T('Карта','Map'),T('Балл','Score'),T('Вес','Weight')],f.rows.map(({m,points,weight})=>[e(m.session),e(m.map)+' #'+e(m.order??m.id),points.toFixed(2),(100*weight/f.total).toFixed(1)+'%']))+'</details>'
 }
 function opponents(list){
  const entries=list.filter(m=>db.opponents?.[m.id])
@@ -80,8 +96,8 @@ const icons=['M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','M16 21v-2a
 const icon=i=>'<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[i]+'"/></svg>'
 const avatar=p=>'<span class="avatar" aria-hidden="true">'+e(p.name.slice(0,2).toUpperCase())+(p.avatar?'<img alt="" src="'+e(p.avatar)+'" onerror="this.remove()">':'')+'</span>'
 const identity=p=>'<span class="ident">'+avatar(p)+'<span><strong>'+e(p.name)+'</strong><small>'+e(p.role)+'</small></span></span>'
-function plot(f,i){
- const data=f.rows.slice().reverse()
+function plot(f,i,s){
+ const data=f.rows.slice().reverse().map(({m})=>({m,points:form(s,'9999',db.matches.slice(db.matches.indexOf(m))).score}))
  if(!data.length)return '<span class="plot"></span>'
  const pts=data.map(({points},j)=>[data.length===1?150:18+264*j/(data.length-1),55-points*.48])
  const line='M'+pts.join(' L')
@@ -89,7 +105,7 @@ function plot(f,i){
 }
 function card(p,i){
  const f=form(p.id)
- return '<button class="card" style="--c:'+colors[i%6]+'" onclick="profile('+db.players.indexOf(p)+')"><span class="statline">'+identity(p)+'<span class="ovr">'+overall(p.id)+'<small>OVR</small></span></span><span class="statline">'+T('Форма','Form')+'<b>'+f.score+'<small> / 100</small></b></span>'+plot(f,i)+'</button>'
+ return '<button class="card" style="--c:'+colors[i%6]+'" onclick="profile('+db.players.indexOf(p)+')"><span class="statline">'+identity(p)+'<span class="ovr">'+overall(p.id)+'<small>OVR</small></span></span><span class="statline">'+T('Форма','Form')+'<b>'+f.score+'<small> / 100</small></b></span>'+plot(f,i,p.id)+'</button>'
 }
 function pickMember(s){id=s;draw()}
 function switches(){
@@ -154,12 +170,12 @@ function overview(){
 function breakdown(roll){
  if(!roll.n)return ''
  return title(T('Из чего сложился OVR','OVR breakdown'))+
- '<p>'+T('Все игры окна без фильтров. В скобках — балл за матч. R — вес в раундах, N — число других игроков для сравнения.','Unfiltered rating window. Scores in brackets. R is round weight, N counts other players compared.')+'</p>'+
- table([T('Карта','Map'),'R','N','ADR','K−D / R','A / R',T('Балл','Score')],roll.rows.map(({m,x,peers,ranks,points})=>
- [e(m.session)+' · '+e(m.map)+' #'+(m.order??e(m.id)),x.n,peers,...metrics(x).slice(0,3).map((v,i)=>(v/x.n).toFixed(i?3:1)+' ('+grade(ranks[i])+')'),grade(points)]))
+ '<p>'+T('Все игры окна без фильтров. В скобках — балл за матч. R — раунды, N — другие игроки. Если игр хотя бы три, при отклонении от медианы более чем на 15 баллов вес раундов умножаем на 15 / отклонение. Медиана окна','Unfiltered rating window. Scores in brackets. R is rounds, N counts peers. From three games, scores over 15 points away from the median have round weight multiplied by 15 / distance. Window median')+' · '+roll.median.toFixed(2)+'</p>'+
+ table([T('Карта','Map'),'R','N','ADR','K−D / R','A / R',T('Балл','Score'),T('Вес','Weight')],roll.rows.map(({m,x,peers,ranks,points,weight})=>
+ [e(m.session)+' · '+e(m.map)+' #'+(m.order??e(m.id)),x.n,peers,...metrics(x).slice(0,3).map((v,i)=>(v/x.n).toFixed(i?3:1)+' ('+grade(ranks[i])+')'),points.toFixed(2),(100*weight/roll.total).toFixed(1)+'%']))
 }
 function help(){
- return '<details><summary>'+T('Как читать показатели','Reading the numbers')+'</summary><p>'+T('Берём последние 20 демок, где игрок и хотя бы один другой участник сыграли минимум половину раундов каждый. Сравниваем показатели за раунд с каждым таким участником обеих команд. За лучший результат — 1, равенство — ½, худший — 0. Среднее умножаем на 100. Вес игры — раунды игрока. OVR поровну учитывает ADR, баланс убийств и смертей, ассисты. Остальные три параметра справочные. Округляем только в конце, максимум 99. Форма от 0 до 100 — среднее баллов последних пяти зачётных игр с весами от 5 до 1, начиная с новой. Если игр меньше, веса идут от числа игр до 1. P75 — балл на позиции ⌈0,75 × число игр⌉ по возрастанию, от четырёх игр. Это наблюдение, без прогноза роста. Сила лобби и роль не нормируются. CSStats на баллы не влияет.','Last 20 eligible demos. Compare per-round stats against each other eligible participant on both teams. Each must play at least half the rounds. At least one peer required. Higher earns 1, equal ½, lower 0. Average × 100, weighted across games by rounds played. OVR averages ADR, kill minus death rate and assists equally. Other metrics are descriptive. Round only at the end, capped at 99. Form (0–100) averages the last five eligible match scores with weights from 5 to 1, newest first. For fewer games weights run from the game count to 1. P75 is observed score at ascending rank ⌈0.75 × games⌉ from four games onward. No role, lobby strength or CSStats adjustment.')+'</p><p>'+T('KAST учитывает размен за 5 секунд. Перевод — два попадания по разным игрокам за 2 секунды, угол измеряется по горизонтали. Первая пуля — попадание в тот же или следующий тик после паузы более 0,5 с. Время реакции и видимость из этого не следуют.','KAST uses a 5s trade window. Switches are consecutive hits on different players within 2s, measured horizontally. First-shot proxy uses hits within one tick after a pause over 0.5s. It does not measure reaction or visibility.')+'</p></details>'
+ return '<details><summary>'+T('Как читать показатели','Reading the numbers')+'</summary><p>'+T('Берём последние 20 демок, где игрок и хотя бы один другой участник сыграли минимум половину раундов каждый. Сравниваем показатели за раунд с каждым таким участником обеих команд. За лучший результат — 1, равенство — ½, худший — 0. Среднее умножаем на 100. Вес игры зависит от числа раундов. От трёх игр снижаем вес результатов дальше 15 баллов от медианы в обе стороны. OVR поровну учитывает ADR, баланс убийств и смертей, ассисты. Остальные три параметра справочные. Округляем только в конце, максимум 99. Форма от 0 до 100 учитывает последние пять игр. От трёх игр крайние баллы получают половинный вес. На графике показана форма после каждой игры. P75 — балл на позиции ⌈0,75 × число игр⌉ по возрастанию, от четырёх игр. Это наблюдение, без прогноза роста. Сила лобби и роль не нормируются. CSStats на баллы не влияет.','Last 20 eligible demos. Compare per-round stats against each other eligible participant on both teams. Each must play at least half the rounds. At least one peer required. Higher earns 1, equal ½, lower 0. Average × 100, weighted by rounds. From three games, scores more than 15 points from the median are downweighted symmetrically. OVR averages ADR, kill minus death rate and assists equally. Other metrics are descriptive. Round only at the end, capped at 99. Form (0–100) uses the last five games. From three games, extremes receive half weight. The chart shows rolling form after each game. P75 is observed score at ascending rank ⌈0.75 × games⌉ from four games onward. No role, lobby strength or CSStats adjustment.')+'</p><p>'+T('KAST учитывает размен за 5 секунд. Перевод — два попадания по разным игрокам за 2 секунды, угол измеряется по горизонтали. Первая пуля — попадание в тот же или следующий тик после паузы более 0,5 с. Время реакции и видимость из этого не следуют.','KAST uses a 5s trade window. Switches are consecutive hits on different players within 2s, measured horizontally. First-shot proxy uses hits within one tick after a pause over 0.5s. It does not measure reaction or visibility.')+'</p></details>'
 }
 function openMatch(j,k){if(mi!==j)heightMode=0;mi=j;ri=k;go(2)}
 function matches(){
