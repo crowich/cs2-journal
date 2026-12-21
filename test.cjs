@@ -17,6 +17,17 @@ for(const dir of ['docs',...process.argv.slice(2)]){
     openMatch(0,0);heat=true;paint(0)
   }
  }
+ go(0)
+ if(($('main').innerHTML.match(/class="card"/g)||[]).length!==P.length)throw Error('Roster')
+ go(3)
+ for(let i=0;i<9;i++)sortPlayers(i)
+ if(ms.length){
+  openMatch(0,0)
+  if(!$('main').innerHTML.includes('class="rounds"'))throw Error('Round selection')
+  map=ms[0].map
+  resetFilters()
+  if(ms.length!==db.matches.length)throw Error('Reset filters')
+ }
  const sampleScore=rating(P[0].id).score
  db.opponents={}
  if(sampleScore!==rating(P[0].id).score)throw Error('External data affected rating')
