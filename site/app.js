@@ -347,7 +347,7 @@ function openMatch(j,k,onReady){
  const m=ms[j];if(!m)return
  function showMatch(){
   prepareRadar(m.map)
-  if(m.map==='de_nuke')prepareRadar('de_nuke_lower')
+  if(['de_nuke','de_vertigo'].includes(m.map))prepareRadar(m.map+'_lower')
   page=2
   matchScreen='replay'
   draw()
@@ -469,7 +469,7 @@ function replay(m,r){
  '<p class="caption">'+T('Новые матчи — шаг 0,125 с, старые — 0,5 с. Пунктир — прицел, точка — выстрел, кольцо — ослепление, пунктирный круг — прыжок, число — урон, пунктирная дуга — полёт гранаты. Радиусы эффектов условные. Выбери игрока для подсветки.','New matches use 0.125 s steps, old ones 0.5 s. Dashed line — scoped, dot — firing, ring — flashed, dashed circle — airborne, number — damage, dashed arc — grenade path. Effect radii are approximate. Select a player to highlight.')+'</p>'
 }
 let heightMode=0,placesOn=true
-const ranges={de_nuke:[-495],de_anubis:[-75],cs_office:[-240],de_mirage:[-222,-110],de_dust2:[-50,73],de_cbble:[-59,78],de_ancient:[-45,112]}
+const ranges={de_vertigo:[11700],de_nuke:[-495],de_anubis:[-75],cs_office:[-240],de_mirage:[-222,-110],de_dust2:[-50,73],de_cbble:[-59,78],de_ancient:[-45,112]}
 function bands(key){return ranges[key]||[0]}
 function altitude(key,z){
  return 1+bands(key).filter(h=>z>=h).length
@@ -539,6 +539,7 @@ function callouts(c,groups,X,Y){
 }
 // CS2 resource/overviews: world X at left, world Y at top, units per 1024-grid pixel.
 const radarOrigins={
+ de_overpass:[-4831,1781,5.2],de_vertigo:[-3168,1762,4],de_vertigo_lower:[-3168,1762,4],
  de_nuke:[-3453,2887,7],de_nuke_lower:[-3453,2887,7],
  "de_cache": [-2000.0, 3250.0, 5.5],
  "de_cbble": [-3615.0, 2712.0, 4.724792],
@@ -580,7 +581,7 @@ function buildBoard(m){
  layer.width=1120;layer.height=1000
  const c=layer.getContext('2d')
  c.fillStyle='#0c101b';c.fillRect(0,0,1120,1000)
- const plan=localPlans.get(planKey(m.map,heightMode))||localPlans.get(planKey(m.map,0))||radarImages.get(m.map==='de_nuke'&&heightMode===1?'de_nuke_lower':m.map)
+ const plan=localPlans.get(planKey(m.map,heightMode))||localPlans.get(planKey(m.map,0))||radarImages.get(['de_nuke','de_vertigo'].includes(m.map)&&heightMode===1?m.map+'_lower':m.map)
  if(!plan||plan.state==='missing'||plan.state==='loading'){
   c.fillStyle='#f0f3fa';c.font='600 26px Arial';c.textAlign='center'
   c.fillText(plan?.state==='loading'?T('Загрузка карты…','Loading map…'):T('Карта недоступна. Загрузи схему ниже.','Map unavailable. Load a custom map below.'),560,500)
