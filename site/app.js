@@ -94,12 +94,12 @@ function plot(f,i,s){
  return '<svg class="plot" viewBox="0 0 300 65" preserveAspectRatio="none" role="img"><title>'+data.map(r=>e(r.m.map)+' '+round(r.points)).join(' → ')+'</title><defs><linearGradient id="area'+i+'" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".3"/><stop offset="1" stop-color="currentColor" stop-opacity=".02"/></linearGradient></defs><path d="'+line+' V66 H'+pts[0][0]+'Z" fill="url(#area'+i+')"/><path d="'+line+'" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>'+pts.map(([x,y],j)=>'<circle cx="'+x+'" cy="'+y+'" r="'+(j===pts.length-1?4.8:3.5)+'"/>').join('')+'</svg>'
 }
 let rosterSelection=-1
-function portrait(p,i){
- return '<span class="roster-art" aria-hidden="true"><span>'+e(p.name.slice(0,2).toUpperCase())+'</span>'+
- (i<4?'<i style="--portrait-x:'+i*100/3+'%"></i>':'')+'</span>'
+function portrait(p){
+ const glow=p.avatar?'<img class="portrait-glow" alt="" src="'+e(p.avatar)+'" onerror="this.remove()">':''
+ return '<span class="roster-art" aria-hidden="true">'+glow+avatar(p)+'</span>'
 }
 function card(p,i){
- return '<button class="card" type="button" aria-expanded="'+(rosterSelection===i)+'" aria-controls="roster-profile" onclick="toggleRoster('+i+')">'+portrait(p,i)+
+ return '<button class="card" type="button" aria-expanded="'+(rosterSelection===i)+'" aria-controls="roster-profile" onclick="toggleRoster('+i+')">'+portrait(p)+
  '<span class="card-label"><span><small>'+e(p.role)+'</small><strong>'+e(p.name)+'</strong></span><span class="card-rating"><small>OVR</small><b>'+overall(p.id)+'</b></span></span></button>'
 }
 function toggleRoster(i){
@@ -147,7 +147,7 @@ function rosterProfile(){
  }
  const recent=list.slice(0,5).map(m=>btn('page=2;inspectMatch('+ms.indexOf(m)+')',
   '<span>'+e(mapName(m.map))+'</span><b class="'+resultOf(m)+'">'+score(m).join(' : ')+'</b>'+icon(6),'recent-game')).join('')
- return '<div class="roster-content"><section class="roster-hero" aria-labelledby="roster-name">'+portrait(p,rosterSelection)+
+ return '<div class="roster-content"><section class="roster-hero" aria-labelledby="roster-name">'+portrait(p)+
   '<div class="roster-stats"><div class="roster-player"><h2 id="roster-name">'+e(p.name)+'</h2>'+
   '<div class="profile-rating"><small>OVR</small><b>'+roll.score+'</b>'+change+'</div></div>'+
   '<div class="roster-facts">'+facts.map(([label,value])=>'<div><small>'+label+'</small><b>'+value+'</b></div>').join('')+'</div>'+
@@ -891,7 +891,7 @@ function duel(){
  const portraits=players.map((p,side)=>{
   const roll=rolls[side]
   const choices=P.map((member,i)=>'<option value="'+i+'"'+(member===p?' selected':'')+'>'+e(member.name)+'</option>').join('')
-  return '<div class="contender">'+portrait(p,duelPlayers[side])+
+  return '<div class="contender">'+portrait(p)+
    '<div><small>'+e(p.role)+'</small><select aria-label="'+T('Игрок ','Player ')+(side+1)+'" onchange="chooseOpponent('+side+',+this.value)">'+choices+'</select>'+
    '<span class="duel-ovr">'+roll.score+' <small>OVR</small></span>'+
    '<small>'+T('Матчи','Matches')+' · '+roll.count+'</small></div></div>'
