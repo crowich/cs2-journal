@@ -219,8 +219,8 @@ for i,row in ends.iterrows():
             if all(abs(p[1]-pts[0][1])+abs(p[2]-pts[0][2])+abs(p[3]-pts[0][3])<8 for p in pts[1:]) and abs(pts[-1][0]-pts[0][0])<16:continue
             flat=[intern(res['guns'],gun_idx,c['name']),c['s'],pts[0][0],pts[0][1],pts[0][2],pts[0][3]]
             prev=pts[0]
-            for p in pts[1:]:
-                flat+=[p[0]-prev[0],p[1],p[2],p[3]];prev=p
+            for point in pts[1:]:
+                flat+=[point[0]-prev[0],point[1],point[2],point[3]];prev=point
             nades.append(flat)
         if nades:rd['grenades']=nades
     hurts=[]

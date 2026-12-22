@@ -231,6 +231,12 @@ function backToList(){
  draw()
  scrollTo(0,listScroll)
 }
+function openCoach(player,session){
+ id=player
+ coachSession=session
+ coachSide=''
+ go(4)
+}
 function matchSummary(m){
  const result=resultOf(m)
  const rows=m.players.map(s=>{
@@ -242,6 +248,7 @@ function matchSummary(m){
  return '<section class="match-summary"><div><small>'+e(matchDate(m))+' · '+e(m.mode)+'</small><h1>'+e(mapName(m.map))+'</h1></div>'+
   '<div class="game-score '+result+'"><b>'+score(m).join(' : ')+'</b><small>'+resultLabel(result)+'</small></div></section>'+
   btn('openMatch(mi,0)',T('▶ Смотреть повтор','▶ Watch replay'),'watch')+
+  '<div class="row">'+m.players.map(s=>btn("openCoach('"+s+"','"+m.session+"')",T('Тренер · ','Coach · ')+name(s)+' ↗','back-link')).join('')+'</div>'+
   title(T('Игроки команды','Team players'))+
   '<div class="match-players">'+rows.map(([player,kills,deaths,assists,damage,headshots])=>
    '<article><strong>'+player+'</strong><dl>'+
@@ -1033,6 +1040,16 @@ function sideReport(rows){
  T('За '+a.side+' ты наносишь в среднем на '+(b.damage-a.damage).toFixed(1)+' урона за раунд меньше. Выбери эту сторону сверху и сравни первые контакты. Состав карт и экономика могли повлиять на разницу.','Your '+a.side+' ADR is '+(b.damage-a.damage).toFixed(1)+' lower. Select that side above to review early contacts. Maps and economy can affect the gap.'):''
  return title(T('Атака и защита','Attack and defense'))+table([T('Сторона','Side'),'R','ADR','K / D',T('Первые + / −','Opening K / D'),T('Размены','Trades'),T('Флешки по своим ≥2 с','Ally blinds ≥2s')],sides.map(a=>[a.side,a.count,a.damage?.toFixed(1)??'—',a.k+' / '+a.d,a.first+' / '+a.fd,a.tr,a.flash]))+(comment?'<p>'+comment+'</p>':'')
 }
+function personalReview(rows){
+ const cards=rows.flatMap(({m,j})=>m.notes.filter(n=>n.player===id&&n.round===j+1).map(n=>{
+  const text=en?n.en:n.ru
+  const time=text.match(/^(\d+):(\d{2})/)
+  const tick=n.tick??(time?(+time[1]*60 + +time[2])*64:0)
+  return btn('viewEvidence('+ms.indexOf(m)+','+j+','+tick+')',
+   '<b>▶ '+e(mapName(m.map))+' · '+m.rounds[j].side+' · '+T('Раунд ','Round ')+(j+1)+'</b><span>'+e(text)+'</span>','match-note')
+ }))
+ return cards.length?title(T('Личный разбор','Personal review'))+cards.join(''):''
+}
 function coach(){
  const list=ms.filter(m=>m.players.includes(id)),dates=sessions(list).reverse()
  if(!dates.length)return switches()+empty()
@@ -1062,7 +1079,7 @@ function coach(){
  const prev=rates(before),labels=T(['Ослепления своих ≥2 с','Смерти при +2 и больше','Первые смерти','Смерти за 5 с после фрага','Смерти с уроном <40 без K/A и размена'],['Ally blinds ≥2s','Deaths with +2 or more','Opening deaths','Deaths within 5s after kill','Deaths under 40 damage, no K/A or trade'])
  const trend=title(T('Контроль прогресса','Progress check'))+table([T('Показатель','Metric'),T('Всего','Total'),T('На 10 раундов','Per 10 rounds'),before.length?e(previous)+' / 10 R':T('Ранее','Previous')],rates(rows).map((v,i)=>[labels[i],v,(v*10/rows.length).toFixed(2),before.length?(prev[i]*10/before.length).toFixed(2):'—']))
  const coaching=topics.length?'<div id="reviewList">'+title(T('Что стоит пересмотреть','What to review'))+'<div class="grid">'+topics.slice(0,2).map(topicCard).join('')+'</div>'+(topics.length>2?'<details><summary>'+T('Другие ситуации','Other situations')+' · '+(topics.length-2)+'</summary><div class="grid">'+topics.slice(2).map((a,i)=>topicCard(a,i+2)).join('')+'</div></details>':'')+'</div>':''
- return controls+(rows.length<30?'<p class="sample">'+T('Меньше 30 раундов. Выводы относятся только к этим эпизодам.','Under 30 rounds. Treat findings as specific to these plays.')+'</p>':'')+'<div class="briefGrid">'+main+strengths(rows)+'</div>'+coaching+sideReport(all)+trend+'<p>'+T('Приоритеты выбраны по правилам для повторяющихся ситуаций. Они не доказывают причину поражения. В повторе проверь угол, тайминг и прикрытие. Для сравнения сессий выбери одинаковые режим и карту.','Priorities use rules for recurring events. They do not establish why a round was lost. Review angles, timing and cover. Filter to the same mode and map when comparing sessions.')+'</p>'
+ return controls+(rows.length<30?'<p class="sample">'+T('Меньше 30 раундов. Выводы относятся только к этим эпизодам.','Under 30 rounds. Treat findings as specific to these plays.')+'</p>':'')+'<div class="briefGrid">'+main+strengths(rows)+'</div>'+personalReview(rows)+coaching+sideReport(all)+trend+'<p>'+T('Приоритеты выбраны по правилам для повторяющихся ситуаций. Они не доказывают причину поражения. В повторе проверь угол, тайминг и прикрытие. Для сравнения сессий выбери одинаковые режим и карту.','Priorities use rules for recurring events. They do not establish why a round was lost. Review angles, timing and cover. Filter to the same mode and map when comparing sessions.')+'</p>'
 }
 function tactics(){return '<div class="grid">'+[...db.tactics,...[['Mirage · T','Контроль мида','Mid control','AWP держит окно. Второй номер даёт дым в коннектор. Энтри идёт под флешку с топ-мида.','AWP holds window. Second player smokes connector. Entry peeks on a top-mid flash.'],['Ancient · CT','Удержание B','Holding B','Первый контакт с рампы, отход в укрытие. Партнёр из Cave готовит флешку и размен.','Take ramp contact, fall back. Cave prepares a flash and trade.'],['Anubis · CT','Ретейк A','A retake','Назови игрока с набором и время. Закрой Main дымом. Один обезвреживает, остальные держат выходы.','Call kit and time. Smoke Main. One defuses, others cover.']]].map(a=>'<article><small class="tag">'+e(a[0])+'</small><h3>'+e(a[en?2:1])+'</h3><p>'+e(a[en?4:3])+'</p></article>').join('')+'</div>'}
 const revealIO=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(es=>{for(const x of es)if(x.isIntersecting){x.target.classList.add('is-visible');revealIO.unobserve(x.target)}},{rootMargin:'0px 0px -32px 0px'}):null
